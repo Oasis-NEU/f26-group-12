@@ -28,14 +28,14 @@ Core:
 - Edit cache (`/caches/:cacheId/edit`), using the same form pieces as Hide a cache (`components/cacheForm/`). The secret code is shown locked, with "Print slip" (the shared slip). "Take down cache" asks first, in the page ("Take it down?"), then sets `is_active = false`; a taken-down cache has "Put it back on the map" (`is_active = true`). Caches are never deleted. With unsaved changes, closing the tab and "Cancel" ask first (header links don't yet; see decisions).
 - Favorites: an ink heart on each cache card, the map's popup and phone card, and a labelled "Favorite" button on the cache page; a "Favorites" map filter. Found caches stay favorites. Stored in `saved_caches`. (A Favorites tab in the Journal comes with the Journal rebuild.)
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist.
-- Street addresses and named places in the header search (2026-12-02): picking one opens the map there (`/map?near=lat,lng&label=…`) with the nearest caches first; picking a cache still opens its page. They come from Photon, Komoot's free OpenStreetMap geocoder (see decisions for what that sends). The phone map's own search box doesn't suggest addresses yet.
+- Street addresses and named places in the header search and the phone/tablet map's own search box (2026-12-02): picking one opens the map there (`/map?near=lat,lng&label=…`) with the nearest caches first; picking a cache still opens its page. They come from Photon, Komoot's free OpenStreetMap geocoder (see decisions for what that sends); wherever they're suggested, the box says "Addresses are looked up with Photon by Komoot · © OpenStreetMap". The phone box still filters the list as you type.
+- Distances on the map (2026-12-02): with an address picked (`?near=`), or after "Show my location", every cache's list card, the desktop popup and the phone card say how far it is ("350 m · 4 min walk"), measured from the address if there is one, or else from the person. With only the person's position, the list is nearest to them first ("Nearest to you first"), with "Show newest first" to go back. The position stays in the browser (see decisions).
 - Score and leaderboard: points are the difficulty of every cache you've found, added up. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
 Next:
 - "Found" tab in the UI separating caches you've found from ones you haven't
 - Log in with Google, plus the “Choose a username”
 - Map filters (All / To find / My finds): this replaces the “Found” tab already listed under Next.
-- Address suggestions in the phone map's own search box (the header's has them).
 
 Nice-to-have:
 - AI-generated hints from images
@@ -255,8 +255,22 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
   sends the person's location: results are biased toward a fixed point on
   campus and a Boston-area box. Nothing is saved. A picked address is kept
   in the map's address (`/map?near=lat,lng&label=…`), so it's the searched
-  spot, never where the person is. Suggestions credit "OpenStreetMap, found
-  with Photon".
+  spot, never where the person is. The phone and tablet map's own search
+  box sends the same, the same way. Wherever addresses are suggested (and
+  while they're being looked up), a line says "Addresses are looked up with
+  Photon by Komoot · © OpenStreetMap", linking to OpenStreetMap's copyright
+  page. The request sends no referrer (Komoot isn't told which page it came
+  from), and each search is remembered in memory for the visit (up to 50),
+  so retyping it doesn't send it again.
+- **The person's position never leaves the browser** (2026-12-02). "Show
+  my location" gets it from the browser (`useMyLocation`) only after the
+  person presses it; the map uses it for the position dot, the distances
+  ("350 m · 4 min walk") and "Nearest to you first", all worked out in the
+  page (`lib/distance.js`). It's never saved, sent to Supabase or anyone
+  else (it's never part of the Photon search), or put in the address bar,
+  so the sort order by position isn't kept on reload either. A searched
+  address (`?near=`) wins over the position when both exist, since it's what
+  the person asked about.
 - **On desktop the map fills the page and the list floats over it**
   (2026-12-02), like AllTrails: a 400px panel 16px in from the left with its
   own scroll, and the filters in a small bar along the map's top (DESIGN.md

@@ -2,6 +2,7 @@ import { LocateFixed } from 'lucide-react'
 import { useId, useState } from 'react'
 import { LOCATION_MAX_LENGTH } from '../../lib/hideCache.js'
 import Button from '../Button.jsx'
+import { FOCUS_RING } from '../focusRing.js'
 import LocationPicker from '../LocationPicker.jsx'
 import TextField from '../TextField.jsx'
 import FieldMessage from './FieldMessage.jsx'
@@ -12,7 +13,8 @@ import { LOCATION_BUTTON_ID } from './formStyles.js'
 const ROUGH_ACCURACY_M = 30
 
 // "Where is it?": the map to place the pin (or, if the map can't load, a
-// dashed frame in its place), and "Use my current location", which works without a map and is quickest
+// dashed frame in its place, with "try the map again"), and "Use my current
+// location", which works without a map and is quickest
 // when you're standing at the spot. The browser asks first; the location
 // only sets the pin (saved as the cache's spot), and says how accurate it
 // is, warning when it's rough. Then the location name.
@@ -28,6 +30,8 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
   const [moved, setMoved] = useState(false)
   // The map couldn't load (offline, say), so the frame shows instead.
   const [mapFailed, setMapFailed] = useState(false)
+  // Bumped by "Try again" in the frame, to start the map over.
+  const [mapAttempt, setMapAttempt] = useState(0)
   const messageId = useId()
   // The saved spot, not moved yet (Edit cache only).
   const atSavedSpot = startsPlaced && !moved
@@ -83,6 +87,7 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
     <FormSection title="Where is it?">
       {!mapFailed ? (
         <LocationPicker
+          key={mapAttempt}
           position={position}
           onChange={(value) => {
             onPosition(value)
@@ -90,14 +95,27 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
             setMoved(true)
           }}
           onFail={() => setMapFailed(true)}
-          className="h-[180px] overflow-hidden rounded-2xl lg:h-[360px]"
+          className="h-[240px] overflow-hidden rounded-2xl lg:h-[360px]"
         />
       ) : (
         // No map: a frame like the cache page's "no photo" one, pointing to
         // the location button below.
-        <div className="flex h-[180px] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-border-input px-6 text-center contrast-more:border-text-secondary lg:h-[360px]">
+        <div className="flex h-[240px] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-border-input px-6 text-center contrast-more:border-text-secondary lg:h-[360px]">
           <p className="text-body-strong text-text-primary">{frameTitle}</p>
-          <p className="text-small text-text-secondary">{frameHelp}</p>
+          <p className="text-balance text-small text-text-secondary">
+            {frameHelp} Or{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setMapFailed(false)
+                setMapAttempt((count) => count + 1)
+              }}
+              className={`-my-1 cursor-pointer rounded-sm py-1 font-bold text-text-primary underline underline-offset-4 ${FOCUS_RING}`}
+            >
+              try the map again
+            </button>
+            .
+          </p>
         </div>
       )}
       <div className="flex flex-col gap-2">

@@ -43,9 +43,38 @@ export const MAP_COLORS = {
   path: '#c3c8bf',
 }
 
-// Layers we leave out: shop, café and transit icons (they compete with the
-// cache pins) and the one-way arrows on roads (noise when walking).
+// Layers we leave out: shop and café icons (they compete with the cache
+// pins) and the one-way arrows on roads (noise when walking). bright's
+// transit-stop layer (poi_transit) is swapped for plain station names; see
+// STATION_LAYER below.
 export const REMOVED_LAYERS = ['poi_transit', 'poi_r20', 'poi_r7', 'road_oneway', 'road_oneway_opposite']
+
+// Kinds of place ("class" in the map data) whose icons we hide from the
+// landmark icons that are left (bright's poi_r1, which only picks places by
+// how important they are): bus stops with long names ("Ruggles - Berth A1"),
+// train stops and subway entrances (blue squares), airports, and medical
+// places (a red cross reads like a red cache pin). The map data calls train
+// stops "railway"; bright's own transit layer asks for "rail", so both are
+// listed.
+export const HIDDEN_POI_CLASSES = [
+  'bus',
+  'railway',
+  'rail',
+  'entrance',
+  'airport',
+  'hospital',
+  'clinic',
+  'doctors',
+  'dentist',
+  'pharmacy',
+]
+
+// T and train stations (Ruggles, Northeastern, Symphony…) are real
+// landmarks for someone new to campus, so they come back as plain text in
+// our ink (Text Primary, #171b18) with a white edge: no blue icon. Only
+// stations, never bus stops.
+export const STATION_LABEL_COLOR = '#171b18'
+export const STATION_LAYER_ID = 'husky-stations'
 
 const PARK_LAYERS = ['park', 'landcover-grass', 'landcover-grass-park']
 const WATER_FILL_LAYERS = ['water', 'water-intermittent']
@@ -76,15 +105,58 @@ function overridesFor(layer) {
   return null
 }
 
+// Whether a layer draws place icons and names (shops, libraries, parks…).
+function isPoiSymbols(layer) {
+  return layer.type === 'symbol' && layer['source-layer'] === 'poi'
+}
+
+// layer with HIDDEN_POI_CLASSES left out of whatever it already shows.
+function withoutHiddenClasses(layer) {
+  const notHidden = ['match', ['get', 'class'], HIDDEN_POI_CLASSES, false, true]
+  return { ...layer, filter: layer.filter ? ['all', layer.filter, notHidden] : notHidden }
+}
+
+// The station names, made from bright's transit layer (so they use its
+// source and its name in the local language and English).
+function stationLayer(transit) {
+  return {
+    id: STATION_LAYER_ID,
+    type: 'symbol',
+    source: transit.source,
+    'source-layer': 'poi',
+    minzoom: 14,
+    filter: [
+      'all',
+      ['match', ['geometry-type'], ['MultiPoint', 'Point'], true, false],
+      ['==', ['get', 'class'], 'railway'],
+      ['match', ['get', 'subclass'], ['station', 'halt', 'subway'], true, false],
+    ],
+    layout: {
+      'text-field': transit.layout?.['text-field'] ?? ['coalesce', ['get', 'name_en'], ['get', 'name']],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 12,
+      'text-max-width': 9,
+    },
+    paint: {
+      'text-color': STATION_LABEL_COLOR,
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 1.5,
+    },
+  }
+}
+
 // A copy of OpenFreeMap's bright style with HuskyCache's changes. It doesn't
 // change the style it's given.
 export function huskyStyle(brightStyle) {
-  const layers = brightStyle.layers
-    .filter((layer) => !REMOVED_LAYERS.includes(layer.id))
-    .map((layer) => {
-      const paint = overridesFor(layer)
-      return paint ? { ...layer, paint: { ...layer.paint, ...paint } } : layer
-    })
+  const layers = brightStyle.layers.flatMap((layer) => {
+    // The transit icons become plain station names, in the same place in
+    // the drawing order.
+    if (layer.id === 'poi_transit') return [stationLayer(layer)]
+    if (REMOVED_LAYERS.includes(layer.id)) return []
+    const kept = isPoiSymbols(layer) ? withoutHiddenClasses(layer) : layer
+    const paint = overridesFor(kept)
+    return [paint ? { ...kept, paint: { ...kept.paint, ...paint } } : kept]
+  })
   return { ...brightStyle, layers }
 }
 

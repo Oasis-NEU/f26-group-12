@@ -18,7 +18,10 @@ import RatingSummary from './RatingSummary.jsx'
 //
 // Props: title, location, difficulty, image (photo URL, optional), rating
 // ({ average, count } from loadCacheRatings; leave it out if ratings
-// couldn't load, and the rating isn't shown), found, selected, to / onClick,
+// couldn't load, and the rating isn't shown), distance (optional text, e.g.
+// "350 m · 4 min walk", shown after the place; the map passes it when it
+// knows where you are or which address you searched), found, selected,
+// to / onClick,
 // corner (an extra control for the top-right corner, e.g. <FavoriteButton>),
 // roomy (the Journal's look: a 2:1 photo on phones and 3:1 on desktop, and
 // 16px padding, 20px on desktop, so its Favorites match its finds).
@@ -125,6 +128,7 @@ function CacheCard({
   difficulty,
   image,
   rating,
+  distance,
   found = false,
   selected = false,
   to,
@@ -183,10 +187,12 @@ function CacheCard({
     )
   } else if (onClick) {
     titleElement = (
+      // Selected is "current" (the one shown on the map), not "pressed":
+      // pressing it again doesn't un-select it, so it isn't a toggle.
       <button
         type="button"
         onClick={onClick}
-        aria-pressed={selected}
+        aria-current={selected || undefined}
         aria-describedby={detailsId}
         data-card-action
         className={`${titleText} ${stretched}`}
@@ -212,9 +218,15 @@ function CacheCard({
             (with a photo, the button sits on the photo instead). */}
         <div className={corner && !hasPhoto ? 'pr-9' : ''}>{titleElement}</div>
         <div id={detailsId} className="flex flex-col gap-1">
-          {(location || found) && (
+          {(location || distance || found) && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {location && <span className="min-w-0 text-small text-text-secondary">{location}</span>}
+              {/* One run of text, so a long place wraps with the distance
+                  after it rather than leaving a dot at a line's start. */}
+              {(location || distance) && (
+                <span className="min-w-0 text-small text-text-secondary">
+                  {[location, distance].filter(Boolean).join(' · ')}
+                </span>
+              )}
               {found && <FoundTag />}
             </div>
           )}

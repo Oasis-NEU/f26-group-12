@@ -1,6 +1,16 @@
+import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { BRIGHT_STYLE_URL, huskyStyle, loadMapStyle, MAP_COLORS, REMOVED_LAYERS } from '../src/lib/mapStyle.js'
+import {
+  BRIGHT_STYLE_URL,
+  HIDDEN_POI_CLASSES,
+  huskyStyle,
+  loadMapStyle,
+  MAP_COLORS,
+  REMOVED_LAYERS,
+  STATION_LAYER_ID,
+} from '../src/lib/mapStyle.js'
 
 // A few layers shaped like OpenFreeMap's bright style.
 const BRIGHT = {
@@ -75,4 +85,72 @@ test('the style is fetched once and shared; a failed fetch is tried again', asyn
   assert.equal(calls, 2)
   assert.equal(first, second)
   assert.equal(layer(first, 'poi_transit'), undefined)
+})
+
+// The real thing: OpenFreeMap's bright style as it was on 2026-12-02
+// (tests/fixtures/openfreemap-bright.json), checked with MapLibre's own
+// filter code (@maplibre/maplibre-gl-style-spec, which comes with
+// maplibre-gl), so the test sees what the map would draw.
+const REAL_BRIGHT = JSON.parse(readFileSync(new URL('./fixtures/openfreemap-bright.json', import.meta.url), 'utf8'))
+
+// Which layers would draw this place (a point in the map data's "poi"
+// layer) at zoom 16, the map page's close-up.
+function layersDrawing(style, properties) {
+  const feature = { type: 1, properties, geometry: [] }
+  return style.layers
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item['source-layer'] === 'poi' && (item.minzoom ?? 0) <= 16)
+    .filter(({ item, index }) => featureFilter(item.filter, `layers[${index}].filter`).filter({ zoom: 16 }, feature))
+    .map(({ item }) => item.id)
+}
+
+// Real places near campus, as the map data has them.
+const BUS_STOP = { class: 'bus', subclass: 'bus_stop', name: 'Ruggles - Berth A1', rank: 3 }
+const HOSPITAL = { class: 'hospital', subclass: 'hospital', name: 'Brigham and Women’s Hospital', rank: 1 }
+const CLINIC = { class: 'hospital', subclass: 'clinic', name: 'Mass General Brigham Express Care', rank: 1 }
+const DOCTORS = { class: 'doctors', subclass: 'doctors', name: 'Holtzman Medical Group', rank: 1 }
+const PHARMACY = { class: 'pharmacy', subclass: 'pharmacy', name: 'Walgreens', rank: 2 }
+const SUBWAY_ENTRANCE = { class: 'entrance', subclass: 'subway_entrance', name: 'Brookline Hills', rank: 3 }
+const RUGGLES = { class: 'railway', subclass: 'station', name: 'Ruggles', rank: 1 }
+const NORTHEASTERN = { class: 'railway', subclass: 'halt', name: 'Northeastern', rank: 1 }
+const LIBRARY = { class: 'library', subclass: 'library', name: 'Coolidge Corner Branch Library', rank: 5 }
+
+test('the real bright style draws bus stops and medical icons (so the check below means something)', () => {
+  assert.ok(layersDrawing(REAL_BRIGHT, BUS_STOP).includes('poi_r1'))
+  assert.ok(layersDrawing(REAL_BRIGHT, HOSPITAL).includes('poi_r1'))
+  assert.ok(layersDrawing(REAL_BRIGHT, RUGGLES).includes('poi_r1'))
+})
+
+test('on the real bright style, transit and medical places get no icon, and landmarks keep theirs', () => {
+  const style = huskyStyle(REAL_BRIGHT)
+  for (const place of [BUS_STOP, HOSPITAL, CLINIC, DOCTORS, PHARMACY, SUBWAY_ENTRANCE]) {
+    assert.deepEqual(layersDrawing(style, place), [], `${place.name} is still drawn`)
+  }
+  assert.deepEqual(layersDrawing(style, LIBRARY), ['poi_r1'])
+  // Every icon layer that's left hides them, not just poi_r1.
+  for (const item of style.layers.filter((each) => each['source-layer'] === 'poi' && each.layout?.['icon-image'])) {
+    assert.ok(JSON.stringify(item.filter).includes('"hospital"'), `${item.id} doesn’t hide medical places`)
+  }
+})
+
+test('on the real bright style, T and train stations are plain ink names with no icon', () => {
+  const style = huskyStyle(REAL_BRIGHT)
+  assert.deepEqual(layersDrawing(style, RUGGLES), [STATION_LAYER_ID])
+  assert.deepEqual(layersDrawing(style, NORTHEASTERN), [STATION_LAYER_ID])
+  const stations = layer(style, STATION_LAYER_ID)
+  assert.equal(stations.layout['icon-image'], undefined)
+  assert.equal(stations.paint['text-color'], '#171b18')
+  // It takes the transit layer's place in the drawing order.
+  const position = style.layers.findIndex((item) => item.id === STATION_LAYER_ID)
+  assert.equal(style.layers[position - 1].id, 'poi_r1')
+  assert.equal(style.layers[position + 1].id, 'highway-name-path')
+})
+
+test('the real bright style, toned down, is still a valid MapLibre style', () => {
+  const style = huskyStyle(REAL_BRIGHT)
+  const { note, ...withoutNote } = style
+  assert.ok(note)
+  assert.deepEqual(validateStyleMin(withoutNote), [])
+  for (const id of REMOVED_LAYERS) assert.equal(layer(style, id), undefined)
+  assert.ok(HIDDEN_POI_CLASSES.includes('bus'))
 })

@@ -1,13 +1,16 @@
 // Street addresses and named places ("360 Huntington Ave", "Snell Library")
-// for the header search, from Photon: Komoot's free geocoder built on
+// for the header search and the phone map's search box, from Photon: Komoot's free geocoder built on
 // OpenStreetMap. A geocoder turns typed text into a spot on the map. Photon
 // needs no API key and allows search-as-you-type within fair use, so the
-// header asks it at most once per pause in typing (useAddressSuggestions.js).
+// search boxes ask it at most once per pause in typing
+// (useAddressSuggestions.js), and never twice for the same text in a visit.
 //
 // Privacy: whatever someone types in the search box (3+ characters) is sent
 // to Komoot's servers (photon.komoot.io) to look it up. Nothing else is: we
 // bias the results toward campus with a fixed point and box below, never the
-// person's own location, and nothing is saved.
+// person's own location, and nothing is saved. Wherever addresses are
+// suggested, a line says so: "Addresses are looked up with Photon by
+// Komoot · © OpenStreetMap" (components/SuggestionList.jsx).
 
 export const PHOTON_URL = 'https://photon.komoot.io/api/'
 // Results near campus come first (the middle of campus, not the person).
@@ -91,10 +94,47 @@ export function parsePhotonResults(json, max = MAX_ADDRESSES) {
   return addresses
 }
 
-// Asks Photon for the addresses matching text. signal lets a newer search
-// cancel this one (AbortController).
+// Answers already fetched in this visit, so typing the same thing again (or
+// deleting a letter and putting it back) doesn't ask Photon again. Kept in
+// memory only, so it's gone on reload, and capped at MAX_REMEMBERED: when
+// it's full, the oldest answer is forgotten.
+const MAX_REMEMBERED = 50
+const remembered = new Map()
+
+// The key for an answer: the text as Photon sees it, ignoring capitals and
+// extra spaces ("Snell  library" and "snell library" are the same search).
+function cacheKey(text) {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+// The addresses already found for text in this visit, or undefined.
+export function rememberedAddresses(text) {
+  return remembered.get(cacheKey(text))
+}
+
+function remember(text, addresses) {
+  const key = cacheKey(text)
+  remembered.delete(key)
+  remembered.set(key, addresses)
+  // A Map keeps the order things were added, so the first key is the oldest.
+  if (remembered.size > MAX_REMEMBERED) remembered.delete(remembered.keys().next().value)
+}
+
+// Forgets every remembered answer (for tests).
+export function forgetAddresses() {
+  remembered.clear()
+}
+
+// Asks Photon for the addresses matching text (or answers from memory if it
+// already has). signal lets a newer search cancel this one
+// (AbortController). The request doesn't say which page it came from
+// (no-referrer), so Komoot only sees the text.
 export async function searchAddresses(text, { signal, fetchJson = fetch } = {}) {
-  const response = await fetchJson(photonUrl(text), { signal })
+  const known = rememberedAddresses(text)
+  if (known) return known
+  const response = await fetchJson(photonUrl(text), { signal, referrerPolicy: 'no-referrer' })
   if (!response.ok) throw new Error(`Address search failed (${response.status}).`)
-  return parsePhotonResults(await response.json())
+  const addresses = parsePhotonResults(await response.json())
+  remember(text, addresses)
+  return addresses
 }

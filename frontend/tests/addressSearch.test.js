@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parsePhotonResults, photonUrl, searchAddresses, toAddress, wantsAddressSearch } from '../src/lib/addressSearch.js'
+import {
+  forgetAddresses,
+  parsePhotonResults,
+  photonUrl,
+  rememberedAddresses,
+  searchAddresses,
+  toAddress,
+  wantsAddressSearch,
+} from '../src/lib/addressSearch.js'
 
 function feature(properties, lng = -71.088, lat = 42.339) {
   return { type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lng, lat] } }
@@ -76,17 +84,47 @@ test('results with no name or no spot are skipped, repeats dropped, and the rest
   assert.deepEqual(parsePhotonResults({ features: [] }), [])
 })
 
-test('searching passes the cancel signal along and reports failures', async () => {
+test('searching passes the cancel signal along, sends no referrer, and reports failures', async () => {
+  forgetAddresses()
   const controller = new AbortController()
   let seen
   const addresses = await searchAddresses('snell', {
     signal: controller.signal,
     fetchJson: async (url, options) => {
-      seen = options.signal
+      seen = options
       return { ok: true, json: async () => ({ features: [SNELL] }) }
     },
   })
-  assert.equal(seen, controller.signal)
+  assert.equal(seen.signal, controller.signal)
+  // Komoot isn't told which page the search came from.
+  assert.equal(seen.referrerPolicy, 'no-referrer')
   assert.equal(addresses.length, 1)
-  await assert.rejects(searchAddresses('snell', { fetchJson: async () => ({ ok: false, status: 429 }) }))
+  await assert.rejects(searchAddresses('fenway', { fetchJson: async () => ({ ok: false, status: 429 }) }))
+  // A failure isn't remembered, so the next try asks again.
+  assert.equal(rememberedAddresses('fenway'), undefined)
+})
+
+test('the same search isn’t sent twice in a visit, ignoring capitals and spaces', async () => {
+  forgetAddresses()
+  let calls = 0
+  const fetchJson = async () => {
+    calls += 1
+    return { ok: true, json: async () => ({ features: [SNELL] }) }
+  }
+  const first = await searchAddresses('Snell library', { fetchJson })
+  const again = await searchAddresses('  snell   LIBRARY ', { fetchJson })
+  assert.equal(calls, 1)
+  assert.equal(again, first)
+  await searchAddresses('snell lib', { fetchJson })
+  assert.equal(calls, 2)
+})
+
+test('only the latest 50 searches are remembered', async () => {
+  forgetAddresses()
+  const fetchJson = async () => ({ ok: true, json: async () => ({ features: [SNELL] }) })
+  for (let index = 0; index < 51; index += 1) await searchAddresses(`street ${index}`, { fetchJson })
+  assert.equal(rememberedAddresses('street 0'), undefined)
+  assert.ok(rememberedAddresses('street 1'))
+  assert.ok(rememberedAddresses('street 50'))
+  forgetAddresses()
 })

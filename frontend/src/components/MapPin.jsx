@@ -67,7 +67,7 @@ function MapPin({ found = false, selected = false, onClick, hoverable = false, l
         type="button"
         onClick={onClick}
         aria-label={`${label}, ${state}`}
-        aria-pressed={selected}
+        aria-current={selected || undefined}
         className={`block cursor-pointer rounded-full ${HOVER} ${FOCUS_RING} ${className}`}
       >
         {pin}

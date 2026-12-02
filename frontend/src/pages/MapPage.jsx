@@ -1,6 +1,6 @@
-import { List, LocateFixed, Map as MapIcon, MapPin as PlaceIcon, Minus, Plus, School, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Marker } from 'react-map-gl/maplibre'
+import { List, LocateFixed, Map as MapIcon, MapPin as PlaceIcon, Minus, Plus, Signpost, University, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Marker, useMap } from 'react-map-gl/maplibre'
 import { useSearchParams } from 'react-router'
 import BaseMap from '../components/BaseMap.jsx'
 import Button from '../components/Button.jsx'
@@ -12,15 +12,20 @@ import { MAP_BUTTON, ZOOM_BUTTON, ZOOM_GROUP } from '../components/mapButton.js'
 import MapPin from '../components/MapPin.jsx'
 import RatingSummary from '../components/RatingSummary.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
+import { AddressCredit, Highlighted, SuggestionGroup, SuggestionOption } from '../components/SuggestionList.jsx'
+import { wantsAddressSearch } from '../lib/addressSearch.js'
 import { placeName } from '../lib/cacheSearch.js'
-import { nearestFirst } from '../lib/distance.js'
+import { distanceMeters, formatDistance, referencePoint } from '../lib/distance.js'
 import { moveTo, zoomStep } from '../lib/mapMotion.js'
+import { popupPlacement } from '../lib/popupPlacement.js'
 import { readNear, readSearch, withNear, withSearch } from '../lib/searchQuery.js'
+import { useAddressSuggestions } from '../lib/useAddressSuggestions.js'
 import { useMapData } from '../lib/useMapData.js'
 import { useMyLocation } from '../lib/useMyLocation.js'
+import { useSettledPoint } from '../lib/useSettledPoint.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
 import { cacheCoordinates } from './cacheDetail/coords.js'
-import { filterCaches } from './mapData.js'
+import { filterCaches, orderCaches } from './mapData.js'
 
 // The map of caches. From the Figma section "Map · /".
 //
@@ -35,9 +40,16 @@ import { filterCaches } from './mapData.js'
 // the popup or card.
 //
 // The search is kept in the address bar as ?q= (searchQuery.js), shared by
-// this page's search box and the header's. A street address picked in the
-// header search comes as ?near=lat,lng&label=…: the map centres there and
-// the list puts the nearest caches first.
+// this page's search box and the header's. A street address picked in either
+// search box comes as ?near=lat,lng&label=…: the map centres there and the
+// list puts the nearest caches first.
+//
+// Distances: with an address picked, or after "Show my location", every
+// cache says how far it is ("350 m · 4 min walk"), measured from the
+// address if there is one, or else from the person. With only their
+// position, the list is also nearest to them first, until they ask for the
+// default order (newest first). Their position stays in this page's memory:
+// it's never saved, sent, or put in the address bar.
 //
 // The map is MapLibre with OpenFreeMap's street map (components/BaseMap.jsx).
 // Pins, the popup and the position dot are our own components inside map
@@ -46,6 +58,11 @@ import { filterCaches } from './mapData.js'
 // The data (caches, your finds, who's signed in) comes from useMapData, and
 // "Show my location" from useMyLocation (both in src/lib); this file only
 // decides how to show them.
+
+// The position has to move this far (metres) before the list re-sorts by
+// it, so walking around doesn't keep reshuffling the list under your thumb.
+// The distances themselves follow every update.
+const RESORT_AFTER_M = 50
 
 const CAMPUS_CENTER = { lat: 42.3398, lng: -71.0892 }
 const CAMPUS_ZOOM = 15
@@ -102,30 +119,146 @@ function useIsDesktop() {
 // visible label (as in Figma), so screen readers get one instead. Our own
 // clear button replaces the browser's, which looks different in every
 // browser.
-function SearchField({ value, onChange }) {
+//
+// Typing filters the list straight away (onChange). From 3 letters it also
+// suggests street addresses and named places around Boston under the box,
+// like the header search (the same Photon lookup, lib/addressSearch.js, so
+// what's typed is sent to Komoot once typing pauses, and the box says so).
+// Picking one calls onPickAddress, which shows the caches near it. It's the
+// ARIA combobox pattern, like the header's: focus stays in the box, the
+// arrow keys move through the addresses, Enter picks, Escape closes.
+function SearchField({ value, onChange, onPickAddress }) {
+  const baseId = useId()
+  const listId = `${baseId}-list`
+  const optionId = (index) => `${baseId}-option-${index}`
+  const inputRef = useRef(null)
+  const wrapperRef = useRef(null)
+  const [focused, setFocused] = useState(false)
+  // Escape (or picking one) hides the suggestions until the next key.
+  const [dismissed, setDismissed] = useState(false)
+  // Which address the arrow keys are on (-1: none, typing in the box).
+  const [active, setActive] = useState(-1)
+  const asks = wantsAddressSearch(value)
+  const open = focused && asks && !dismissed
+  const { addresses, searching } = useAddressSuggestions(value, open)
+  // The box shows while addresses are being looked up or there are some.
+  const shown = open && (searching || addresses.length > 0)
+  const listShown = shown && addresses.length > 0
+  const activeIndex = active < addresses.length ? active : -1
+
+  function change(text) {
+    setDismissed(false)
+    setActive(-1)
+    onChange(text)
+  }
+
+  function choose(address) {
+    setDismissed(true)
+    setActive(-1)
+    // Put the phone keyboard away, so the map shows the place.
+    inputRef.current?.blur()
+    onPickAddress({ lat: address.lat, lng: address.lng, label: address.label })
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!asks) return
+      event.preventDefault()
+      if (!open) {
+        setDismissed(false)
+        return
+      }
+      if (!addresses.length) return
+      // -1 (the box itself), then each address, then back to the box.
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      const slots = addresses.length + 1
+      setActive(((activeIndex + 1 + step + slots) % slots) - 1)
+    } else if (event.key === 'Enter' && listShown && activeIndex >= 0) {
+      event.preventDefault()
+      choose(addresses[activeIndex])
+    } else if (event.key === 'Escape' && shown) {
+      // Also stops the browser clearing the box, and the map closing its
+      // card (it leaves Escape alone once it's been handled here).
+      event.preventDefault()
+      setDismissed(true)
+      setActive(-1)
+    }
+  }
+
   return (
-    <div className="relative w-full lg:hidden">
+    <div
+      ref={wrapperRef}
+      onFocus={() => setFocused(true)}
+      // Closes when focus leaves (a press on a suggestion keeps focus in the
+      // box; the OpenStreetMap link is inside, so it doesn't count either).
+      onBlur={(event) => {
+        if (!wrapperRef.current?.contains(event.relatedTarget)) {
+          setFocused(false)
+          setActive(-1)
+        }
+      }}
+      // z-20: the suggestions cover the filters and the "Near" line below.
+      className="relative z-20 w-full lg:hidden"
+    >
       <label htmlFor="cache-search" className="sr-only">
-        Search caches
+        Search caches or addresses
       </label>
       <input
+        ref={inputRef}
         id="cache-search"
         type="search"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={listShown}
+        aria-controls={listShown ? listId : undefined}
+        aria-activedescendant={listShown && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Search caches"
+        onChange={(event) => change(event.target.value)}
+        onKeyDown={handleKeyDown}
+        placeholder="Search caches or addresses"
         autoComplete="off"
+        enterKeyHint="search"
         className={`h-12 w-full appearance-none rounded-lg border border-border-input bg-bg-surface pl-4 pr-12 text-body text-text-primary placeholder:text-text-secondary [&::-webkit-search-cancel-button]:appearance-none ${FOCUS_RING}`}
       />
       {value && (
         <button
           type="button"
-          onClick={() => onChange('')}
+          onClick={() => {
+            change('')
+            inputRef.current?.focus()
+          }}
           aria-label="Clear search"
           className={`absolute right-1 top-1 flex size-10 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:text-text-primary ${FOCUS_RING}`}
         >
           <X aria-hidden="true" size={18} />
         </button>
+      )}
+
+      {/* The addresses: a floating box under the search, like the header's
+          (Overlay shadow). It appears as you type, so it doesn't animate. */}
+      {shown && (
+        <div className="absolute inset-x-0 top-full mt-2 max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-border-subtle bg-bg-surface p-2 shadow-overlay contrast-more:border-border-input">
+          {!listShown && <p className="px-3 py-2.5 text-small text-text-secondary">Searching addresses…</p>}
+          <div id={listId} role="listbox" aria-label="Suggestions" hidden={!listShown}>
+            {listShown && (
+              <SuggestionGroup id={`${baseId}-address`} heading="Addresses">
+                {addresses.map((address, index) => (
+                  <SuggestionOption
+                    key={address.id}
+                    id={optionId(index)}
+                    icon={Signpost}
+                    main={<Highlighted text={address.label} query={value} />}
+                    sub={address.detail || null}
+                    active={index === activeIndex}
+                    onChoose={() => choose(address)}
+                    onHover={() => setActive(index)}
+                  />
+                ))}
+              </SuggestionGroup>
+            )}
+          </div>
+          <AddressCredit />
+        </div>
       )}
     </div>
   )
@@ -185,7 +318,7 @@ function FilterChips({ value, onChange }) {
   )
 }
 
-// "Near 360 Huntington Avenue": the address picked in the header search,
+// "Near 360 Huntington Avenue": the address picked in a search box,
 // with × to go back to the plain map. Over the phone map there's only room
 // for the place; with the list it also says how the list is sorted.
 function NearLine({ place, compact, onClear }) {
@@ -206,6 +339,34 @@ function NearLine({ place, compact, onClear }) {
         className={`flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:bg-bg-subtle hover:text-text-primary active:scale-97 motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
       >
         <X aria-hidden="true" size={18} />
+      </button>
+    </div>
+  )
+}
+
+// Above the list once "Show my location" has found the person (and no
+// address is picked): how the list is sorted, and a quiet button for the
+// other order. "Nearest to you first" is the default once there's a
+// position; "Newest first" is the list's usual order. The line also says
+// the position stays on the device. Nothing here goes in the address bar.
+function YouLine({ nearestToYou, onToggle, className = '' }) {
+  return (
+    <div
+      className={`flex min-h-12 items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface py-2 pl-3 pr-1 contrast-more:border-border-input ${className}`}
+    >
+      <LocateFixed aria-hidden="true" size={18} className="shrink-0 text-text-primary" />
+      <p className="min-w-0 flex-1">
+        <span className="block text-body-strong text-text-primary">
+          {nearestToYou ? 'Nearest to you first' : 'Newest first'}
+        </span>
+        <span className="block text-small text-text-secondary">Your location stays on this device.</span>
+      </p>
+      <button
+        type="button"
+        onClick={onToggle}
+        className={`flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-3 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
+      >
+        {nearestToYou ? 'Show newest first' : 'Show nearest first'}
       </button>
     </div>
   )
@@ -244,8 +405,15 @@ const LAYER = { place: 0, found: 1, unfound: 2, selected: 3, popup: 4, position:
 // One cache on the map: a real button holding our MapPin (red to find,
 // green once found, bigger with a gold ring when selected), centred on the
 // cache's spot. Its name tells screen readers which cache it is; title shows
-// the name on hover, as the Google map did.
-function CachePinMarker({ cache, position, found, selected, signedIn, onSelect }) {
+// the name on hover. The selected one is "current" (aria-current), like its
+// card in the list: pressing it again keeps it open, so it isn't a toggle.
+//
+// inTabOrder: on desktop the list beside the map has a card for every cache
+// that selects its pin, so the pins are left out of the Tab order (dozens
+// of stops on the way to the controls). Screen readers still find them on
+// the map, and the cards reach every cache. On phones the list is behind
+// the List button, so the pins stay in the Tab order there.
+function CachePinMarker({ cache, position, found, selected, signedIn, inTabOrder, onSelect }) {
   const label = pinLabel(cache, found, signedIn)
   return (
     <Marker
@@ -258,7 +426,8 @@ function CachePinMarker({ cache, position, found, selected, signedIn, onSelect }
         type="button"
         onClick={onSelect}
         aria-label={label}
-        aria-pressed={selected}
+        aria-current={selected || undefined}
+        tabIndex={inTabOrder ? undefined : -1}
         title={cache.title}
         className={`block cursor-pointer rounded-full ${FOCUS_RING}`}
       >
@@ -323,27 +492,95 @@ function CloseButton({ onClose }) {
   )
 }
 
-// Desktop: the small popup beside the selected pin. It hangs from the pin's
-// spot by its bottom-left corner; the transparent padding moves it up and to
-// the right, clear of the 40px selected pin (as in Figma), and lets clicks
-// through so it never blocks the pin underneath. Its heading takes focus
-// when it opens (tabIndex -1), so keyboard and screen-reader users land in it.
+// Where the popup sits for each way it can open (lib/popupPlacement.js),
+// measured from the pin's spot: 32px above or below it and 30px to one
+// side, clear of the 40px selected pin (as in Figma), growing out of the
+// corner nearest the pin. Written out in full so Tailwind finds them.
+const POPUP_PLACEMENTS = {
+  'above-right': 'bottom-8 left-[1.875rem] origin-bottom-left',
+  'above-left': 'bottom-8 right-[1.875rem] origin-bottom-right',
+  'below-right': 'top-8 left-[1.875rem] origin-top-left',
+  'below-left': 'top-8 right-[1.875rem] origin-top-right',
+}
+// The popup's size with its offset from the pin, before it's measured: 260px
+// wide plus 30px, and about 230px tall plus 32px.
+const POPUP_ESTIMATE = { width: 290, height: 262 }
+
+// Which way a popup of size ({ width, height }) should open from the pin at
+// position on map, with the filter bar reaching topInset px down the map.
+function placePopup(map, position, topInset, size) {
+  if (!map) return 'above-right'
+  const { x, y } = map.project([position.lng, position.lat])
+  const container = map.getContainer()
+  return popupPlacement({
+    x,
+    y,
+    mapWidth: container.clientWidth,
+    mapHeight: container.clientHeight,
+    padding: map.getPadding(),
+    topInset,
+    popupWidth: size.width,
+    popupHeight: size.height,
+  })
+}
+
+// Desktop: the small popup beside the selected pin: its name, place (and how
+// far it is), difficulty and rating, "Found by you" for signed-in people
+// who have, and "View cache". Its map marker is an empty point on the pin's
+// spot, and the popup is placed beside that point (POPUP_PLACEMENTS). The
+// marker lets clicks through (pointer-events none: MapLibre's markers take
+// clicks by default), so only the white popup itself takes them and pins
+// next to it can still be clicked. Its heading takes focus when it opens
+// (tabIndex -1), so keyboard and screen-reader users land in it.
 //
-// Motion: it fades in and grows from 97% out of its bottom-left corner, the
-// pin's side (150ms, the shared ease-out), like the account menu growing out
-// of the avatar. Opening another pin's popup plays it again from that pin
-// (the page gives each cache its own popup). Closing is instant. With
-// reduced motion it only fades.
-function PinPopup({ cache, rating, save, position, onClose }) {
+// Placement: up and to the right of the pin, unless that would run past the
+// visible map (the part beside the list panel, under the filter bar): then
+// to the left near the right edge, and below near the top. It's worked out
+// when the popup opens, then checked again with the popup's real height
+// straight after (before the browser draws it, since opening comes from a
+// click or key press); moving the map afterwards doesn't flip it.
+//
+// Motion: it fades in and grows from 97% out of the corner nearest the pin
+// (150ms, the shared ease-out), like the account menu growing out of the
+// avatar. Opening another pin's popup plays it again from that pin (the
+// page gives each cache its own popup). Closing is instant. With reduced
+// motion it only fades.
+function PinPopup({ cache, rating, save, position, distance, found, signedIn, topInset, onClose }) {
   const keepFromMap = useKeepFromMap()
+  const { current: map } = useMap()
+  const [placement, setPlacement] = useState(() => placePopup(map, position, topInset(), POPUP_ESTIMATE))
+  // The latest topInset, for the check below (which shouldn't re-run just
+  // because the page drew again).
+  const latest = useRef({ topInset })
+  useEffect(() => {
+    latest.current = { topInset }
+  })
+  // Once it's on the map, check again with its real height (a long name
+  // wraps). Only when it opens: the page gives each cache its own popup.
+  // (Not a layout effect: the map adds the marker to the page in an
+  // ordinary effect, which runs just before this one.)
+  const { lat, lng } = position
+  useEffect(() => {
+    const section = keepFromMap.current
+    if (!section?.offsetHeight) return
+    const size = { width: section.offsetWidth + 30, height: section.offsetHeight + 32 }
+    setPlacement(placePopup(map, { lat, lng }, latest.current.topInset(), size))
+  }, [keepFromMap, map, lat, lng])
+
+  const place = [cache.location_name ? placeName(cache.location_name) : '', distance].filter(Boolean).join(' · ')
   return (
-    <Marker longitude={position.lng} latitude={position.lat} anchor="bottom-left" style={{ zIndex: LAYER.popup }}>
-      <div className="pointer-events-none hidden pb-8 pl-[1.875rem] lg:block">
+    <Marker
+      longitude={position.lng}
+      latitude={position.lat}
+      anchor="center"
+      style={{ zIndex: LAYER.popup, pointerEvents: 'none' }}
+    >
+      <div className="relative hidden lg:block">
         <section
           ref={keepFromMap}
           data-selection
           aria-labelledby="pin-popup-title"
-          className="pointer-events-auto flex w-[260px] origin-bottom-left flex-col gap-3 rounded-2xl bg-bg-surface p-4 shadow-overlay transition-[opacity,scale] duration-150 ease-out starting:opacity-0 contrast-more:border contrast-more:border-border-input motion-safe:starting:scale-97"
+          className={`pointer-events-auto absolute flex w-[260px] flex-col gap-3 rounded-2xl bg-bg-surface p-4 shadow-overlay transition-[opacity,scale] duration-150 ease-out starting:opacity-0 contrast-more:border contrast-more:border-border-input motion-safe:starting:scale-97 ${POPUP_PLACEMENTS[placement]}`}
         >
           <div className="flex items-start justify-between gap-2">
             <h2
@@ -358,10 +595,17 @@ function PinPopup({ cache, rating, save, position, onClose }) {
               <CloseButton onClose={onClose} />
             </div>
           </div>
+          {place && <p className="-mt-2 wrap-break-word text-small text-text-secondary">{place}</p>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <DifficultyMeter level={cache.difficulty} />
             <RatingSummary rating={rating} />
           </div>
+          {/* Only logged-in people have finds. */}
+          {signedIn && found && (
+            <div className="flex">
+              <FoundTag />
+            </div>
+          )}
           <Button to={`/caches/${cache.id}`} fullWidth>
             View cache
           </Button>
@@ -373,18 +617,22 @@ function PinPopup({ cache, rating, save, position, onClose }) {
 
 // Phones: the card for the selected pin, under the map (the map shrinks to
 // make room, so the map's credits stay visible above it). Its shadow is
-// the Overlay shadow turned upward, since it rises from below.
+// the Overlay shadow turned upward (shadow-overlay-up), since it rises from
+// below. The place (with how far it is) and the difficulty and rating share
+// a line when there's room; on narrow phones the place takes its own line
+// and they wrap under it, rather than squeezing the place into a column.
 //
 // Motion: opening, it slides up from the bottom edge (250ms, the shared
 // ease-out), like the login sheet, so it's clear where it came from.
 // Picking another pin while it's open just changes what it says, and
 // closing is instant. With reduced motion it fades in instead.
-function SelectedCacheCard({ cache, rating, save, found, signedIn, onClose }) {
+function SelectedCacheCard({ cache, rating, save, found, signedIn, distance, onClose }) {
+  const place = [cache.location_name ? placeName(cache.location_name) : '', distance].filter(Boolean).join(' · ')
   return (
     <section
       data-selection
       aria-labelledby="selected-cache-title"
-      className="relative z-20 flex flex-col gap-3 rounded-t-2xl bg-bg-surface px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-6px_20px_0_rgb(23_27_24/0.14)] transition-[translate,opacity] duration-250 ease-out starting:translate-y-full contrast-more:border-t contrast-more:border-border-input motion-reduce:starting:translate-y-0 motion-reduce:starting:opacity-0 lg:hidden"
+      className="relative z-20 flex flex-col gap-3 rounded-t-2xl bg-bg-surface px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 shadow-overlay-up transition-[translate,opacity] duration-250 ease-out starting:translate-y-full contrast-more:border-t contrast-more:border-border-input motion-reduce:starting:translate-y-0 motion-reduce:starting:opacity-0 lg:hidden"
     >
       <div className="flex items-start justify-between gap-3">
         <h2
@@ -399,10 +647,9 @@ function SelectedCacheCard({ cache, rating, save, found, signedIn, onClose }) {
           <CloseButton onClose={onClose} />
         </div>
       </div>
-      <div className="flex items-center justify-between gap-4">
-        {cache.location_name && (
-          <p className="min-w-0 wrap-anywhere text-small text-text-secondary">{placeName(cache.location_name)}</p>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {/* At least 12rem wide, or it wraps onto its own line. */}
+        {place && <p className="min-w-0 flex-[1_1_12rem] wrap-break-word text-small text-text-secondary">{place}</p>}
         <div className="flex shrink-0 items-center gap-3">
           <DifficultyMeter level={cache.difficulty} />
           <RatingSummary rating={rating} />
@@ -430,12 +677,15 @@ const LOCATION_MESSAGES = {
   unavailable: 'Your location isn’t available right now. Try again in a moment.',
 }
 
-// The buttons in the map's bottom-right corner, above the map's credits:
-// show my location, back to campus, and (desktop only; phones pinch) zoom.
+// The buttons in the map's bottom-right corner: show my location, back to
+// campus (a university building, the clearest "campus" icon there is), and
+// (desktop only; phones pinch) zoom. On desktop they sit above the map's
+// credits; on phones and tablets the credits are in the bottom-left corner
+// instead, kept clear of these, so the buttons can sit lower.
 function MapControls({ locationStatus, onLocate, onCampus, onZoom }) {
   const message = LOCATION_MESSAGES[locationStatus]
   return (
-    <div className="absolute bottom-12 right-4 z-10 flex flex-col items-end gap-2 lg:right-6">
+    <div className="absolute bottom-4 right-4 z-10 flex flex-col items-end gap-2 lg:bottom-12 lg:right-6">
       {message && (
         <p role="status" className="max-w-[16rem] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-primary shadow-overlay">
           {message}
@@ -452,7 +702,7 @@ function MapControls({ locationStatus, onLocate, onCampus, onZoom }) {
         <LocateFixed aria-hidden="true" size={20} className={locationStatus === 'locating' ? 'motion-safe:animate-pulse' : ''} />
       </button>
       <button type="button" onClick={onCampus} aria-label="Back to campus" title="Back to campus" className={MAP_BUTTON}>
-        <School aria-hidden="true" size={20} />
+        <University aria-hidden="true" size={20} />
       </button>
       <div className={`${ZOOM_GROUP} max-lg:hidden`}>
         <button type="button" aria-label="Zoom in" onClick={() => onZoom(1)} className={ZOOM_BUTTON}>
@@ -530,14 +780,30 @@ function MapPage() {
   const activeFilter = signedIn ? filter : 'all'
   // Favorites view: your favorites, plus any you unfavorited since choosing it.
   const favoriteIds = useMemo(() => [...new Set([...keptIds, ...saved.savedIds])], [keptIds, saved.savedIds])
-  // Near a searched address, the nearest caches come first.
+  // The order of the list (pages/mapData.js orderCaches): near a searched
+  // address, the nearest to it first; with only your position, the nearest
+  // to you first unless you chose "Show newest first"; otherwise newest
+  // first. Your position only re-sorts the list once it has moved
+  // RESORT_AFTER_M from where it last sorted (sortPoint), so walking doesn't
+  // keep reshuffling it.
+  const position = myLocation.position
+  const sortPoint = useSettledPoint(position, RESORT_AFTER_M)
+  const [nearestToYou, setNearestToYou] = useState(true)
   const nearLat = near?.lat
   const nearLng = near?.lng
-  const visibleCaches = useMemo(() => {
+  const { caches: visibleCaches, sortedBy } = useMemo(() => {
     const matching = filterCaches(caches, search, activeFilter, foundIds, favoriteIds)
-    if (nearLat === undefined) return matching
-    return nearestFirst(matching, { lat: nearLat, lng: nearLng }, cacheCoordinates)
-  }, [caches, search, activeFilter, foundIds, favoriteIds, nearLat, nearLng])
+    const nearPoint = nearLat === undefined ? null : { lat: nearLat, lng: nearLng }
+    return orderCaches(matching, { near: nearPoint, position: sortPoint, nearestToYou }, cacheCoordinates)
+  }, [caches, search, activeFilter, foundIds, favoriteIds, nearLat, nearLng, sortPoint, nearestToYou])
+
+  // How far each cache is, from the searched address or else from you
+  // (lib/distance.js): "350 m · 4 min walk", or undefined with neither.
+  const reference = referencePoint(nearLat === undefined ? null : { lat: nearLat, lng: nearLng }, position)
+  function distanceFor(cache) {
+    const spot = cacheCoordinates(cache)
+    return reference && spot ? formatDistance(distanceMeters(reference.point, spot)) : undefined
+  }
 
   // The favorite (heart) button for a cache's card, popup or phone card. It
   // waits (not pressable) until we know who's signed in and their favorites
@@ -609,12 +875,18 @@ function MapPage() {
     closeSelection({ fromMap: true })
   }
 
-  // Escape closes it too. closeSelection only uses a state setter and refs,
-  // which never change, so it isn't listed as a dependency.
+  // Escape closes it too, unless something else had it first: a search
+  // box's suggestions (they handle it and mark it handled,
+  // defaultPrevented) or anything in a dialog (the login dialog) or a
+  // search box, where Escape belongs to them. closeSelection only uses a
+  // state setter and refs, which never change, so it isn't listed as a
+  // dependency.
   useEffect(() => {
     if (!selectedId) return
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') closeSelection()
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"], [role="search"], [role="combobox"]')) return
+      closeSelection()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -661,8 +933,27 @@ function MapPage() {
     moveMap(CAMPUS_CENTER, { zoom: CAMPUS_ZOOM })
   }
 
+  // Also goes back to nearest-to-you first, if "Show newest first" was on.
   function showMyLocation() {
-    myLocation.locate((position) => moveMap(position, { closeUp: true }))
+    setNearestToYou(true)
+    myLocation.locate((spot) => moveMap(spot, { closeUp: true }))
+  }
+
+  // An address picked in this page's own search box (phones and tablets):
+  // the same as picking one in the header search. A new history entry, so
+  // Back returns to the map as it was.
+  function pickAddress(place) {
+    setSearchParams((current) => withNear(current, place))
+  }
+
+  // Desktop: how far down the map the filter bar reaches, so the popup can
+  // open below a pin that's under it (0 when there's no bar).
+  const filterBarRef = useRef(null)
+  function filterBarBottom() {
+    const bar = filterBarRef.current
+    const map = mapRef.current
+    if (!bar || !map) return 0
+    return bar.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top
   }
 
   // A searched address (arriving with ?near=, or picking another one while
@@ -748,7 +1039,10 @@ function MapPage() {
             before the list. The row lets clicks through between its pieces,
             so the map can still be dragged there. */}
         {isDesktop && signedIn && (
-          <div className="pointer-events-none absolute left-108 right-4 top-4 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto">
+          <div
+            ref={filterBarRef}
+            className="pointer-events-none absolute left-108 right-4 top-4 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto"
+          >
             <div className="rounded-2xl bg-bg-surface p-2 shadow-overlay contrast-more:border contrast-more:border-border-input">
               <FilterChips value={activeFilter} onChange={setFilter} />
             </div>
@@ -778,7 +1072,7 @@ function MapPage() {
           <h1 className={`text-display text-text-primary lg:text-title ${floating ? 'max-lg:sr-only' : ''}`}>
             Caches near campus
           </h1>
-          <SearchField value={search} onChange={setSearch} />
+          <SearchField value={search} onChange={setSearch} onPickAddress={pickAddress} />
           {/* Phones: the filters, then the List / Map button. (Desktop's
               filters are in the bar over the map.) */}
           {(signedIn || mapReady) && (
@@ -792,13 +1086,15 @@ function MapPage() {
                     setSwapped(true)
                     setPhoneView(phoneList ? 'map' : 'list')
                   }}
-                  // Under 400px wide it's just the icon (named for screen
-                  // readers), so all four chips fit beside it.
+                  // With the filter chips beside it, under 400px wide it's
+                  // just the icon (named for screen readers), so all four
+                  // chips fit. Signed out there are no chips, so it keeps
+                  // its word.
                   aria-label={phoneList ? 'Show the map' : 'Show the list'}
                   className={`${chipClass(false)} ml-auto lg:hidden`}
                 >
                   {phoneList ? <MapIcon aria-hidden="true" size={16} /> : <List aria-hidden="true" size={16} />}
-                  <span aria-hidden="true" className="max-[25rem]:hidden">
+                  <span aria-hidden="true" className={signedIn ? 'max-[25rem]:hidden' : ''}>
                     {phoneList ? 'Map' : 'List'}
                   </span>
                 </button>
@@ -807,6 +1103,15 @@ function MapPage() {
           )}
 
           {near && <NearLine place={near} compact={floating} onClear={clearNear} />}
+          {/* How the list is sorted by your position. Over the phone map
+              there's no list to sort, so it waits for the list. */}
+          {!near && position && (
+            <YouLine
+              nearestToYou={sortedBy === 'you'}
+              onToggle={() => setNearestToYou((value) => !value)}
+              className={floating ? 'max-lg:hidden' : ''}
+            />
+          )}
 
           {dataError && (
             <Notice role="alert">
@@ -854,6 +1159,7 @@ function MapPage() {
                       difficulty={cache.difficulty}
                       image={cache.image}
                       rating={ratingFor(cache.id)}
+                      distance={distanceFor(cache)}
                       corner={favoriteButtonFor(cache)}
                       found={found}
                       selected={selects && cache.id === selectedCache?.id}
@@ -890,6 +1196,9 @@ function MapPage() {
                 }}
                 minZoom={MIN_ZOOM}
                 maxZoom={MAX_ZOOM}
+                // Phones and tablets: the credits go bottom-left, away from
+                // the map buttons on the right (index.css keeps them clear).
+                attributionPosition={isDesktop ? 'bottom-right' : 'bottom-left'}
                 onLoad={() => setMapLoaded(true)}
                 onClick={closeFromMap}
                 onFail={() => {
@@ -910,6 +1219,7 @@ function MapPage() {
                       found={found}
                       selected={cache.id === selectedCache?.id}
                       signedIn={signedIn}
+                      inTabOrder={!isDesktop}
                       onSelect={() => selectFromPin(cache)}
                     />
                   )
@@ -922,6 +1232,10 @@ function MapPage() {
                     rating={ratingFor(selectedCache.id)}
                     save={favoriteButtonFor(selectedCache)}
                     position={selectedPosition}
+                    distance={distanceFor(selectedCache)}
+                    found={foundIds.includes(selectedCache.id)}
+                    signedIn={signedIn}
+                    topInset={filterBarBottom}
                     onClose={closeSelection}
                   />
                 )}
@@ -956,6 +1270,7 @@ function MapPage() {
               save={favoriteButtonFor(selectedCache)}
               found={foundIds.includes(selectedCache.id)}
               signedIn={signedIn}
+              distance={distanceFor(selectedCache)}
               onClose={closeSelection}
             />
           )}

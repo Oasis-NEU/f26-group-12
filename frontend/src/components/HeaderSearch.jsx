@@ -1,12 +1,13 @@
 import { CornerDownLeft, MapPin, Package, Search, Signpost, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { matchParts, searchSuggestions } from '../lib/cacheSearch.js'
+import { searchSuggestions } from '../lib/cacheSearch.js'
 import { wantsAddressSearch } from '../lib/addressSearch.js'
 import { mapNearPath, mapSearchPath, readSearch, withNear, withSearch } from '../lib/searchQuery.js'
 import { useAddressSuggestions } from '../lib/useAddressSuggestions.js'
 import { useSearchableCaches } from '../lib/useSearchableCaches.js'
 import { FOCUS_RING } from './focusRing.js'
+import { AddressCredit, Highlighted, SuggestionGroup, SuggestionOption } from './SuggestionList.jsx'
 
 // The search box in the header (desktop only; on phones the map has its
 // own). It finds caches by name or by the place the hider named ("near
@@ -36,19 +37,6 @@ function focusFirstResult() {
 
 function cachesText(count) {
   return count === 1 ? '1 cache' : `${count} caches`
-}
-
-// The typed text in bold wherever it appears in a suggestion.
-function Highlighted({ text, query }) {
-  return matchParts(text, query).map((part, index) =>
-    part.match ? (
-      <strong key={index} className="font-bold">
-        {part.text}
-      </strong>
-    ) : (
-      <span key={index}>{part.text}</span>
-    ),
-  )
 }
 
 function HeaderSearch({ className = '' }) {
@@ -99,7 +87,6 @@ function HeaderSearch({ className = '' }) {
   const optionId = (index) => `${baseId}-option-${index}`
 
   const listShown = open && options.length > 0
-  const showsAddresses = addressSearch.addresses.length > 0
   // Nothing to suggest yet, but addresses are still being looked up.
   const waitingForAddresses = !options.length && addressSearch.searching
 
@@ -279,26 +266,16 @@ function HeaderSearch({ className = '' }) {
             ].map(({ kind, heading }) => {
               const rows = options.map((option, index) => ({ option, index })).filter(({ option }) => option.kind === kind)
               if (!rows.length) return null
-              const headingId = `${baseId}-${kind}-heading`
               return (
-                <div
+                <SuggestionGroup
                   key={kind}
-                  role="group"
-                  aria-labelledby={heading ? headingId : undefined}
-                  aria-label={heading ? undefined : 'More'}
+                  id={`${baseId}-${kind}`}
+                  heading={heading}
+                  label="More"
                   // "See all", and addresses after cache suggestions, sit
                   // under a divider: they're a different kind of result.
-                  className={
-                    kind === 'all' || (kind === 'address' && rows[0].index > 0)
-                      ? 'mt-1 border-t border-border-subtle pt-1 contrast-more:border-border-input'
-                      : ''
-                  }
+                  divided={kind === 'all' || (kind === 'address' && rows[0].index > 0)}
                 >
-                  {heading && (
-                    <div id={headingId} role="presentation" className="px-3 pb-1 pt-2 text-small text-text-secondary">
-                      {heading}
-                    </div>
-                  )}
                   {rows.map(({ option, index }) => {
                     const Icon = { cache: Package, place: MapPin, address: Signpost, all: Search }[option.kind]
                     let main
@@ -318,44 +295,25 @@ function HeaderSearch({ className = '' }) {
                         : `See all ${cachesText(suggestions.total)} on the map`
                     }
                     return (
-                      <div
+                      <SuggestionOption
                         key={option.key}
                         id={optionId(index)}
-                        role="option"
-                        aria-selected={index === active}
-                        // Keep focus in the box, so the click isn't a blur.
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => choose(option)}
-                        onMouseMove={() => setActive(index)}
-                        className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 ${
-                          index === active ? 'bg-bg-subtle' : ''
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg-page text-text-secondary"
-                        >
-                          <Icon size={16} />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-body text-text-primary">{main}</span>
-                          {sub && <span className="truncate text-small text-text-secondary">{sub}</span>}
-                        </span>
-                      </div>
+                        icon={Icon}
+                        main={main}
+                        sub={sub}
+                        active={index === active}
+                        onChoose={() => choose(option)}
+                        onHover={() => setActive(index)}
+                      />
                     )
                   })}
-                </div>
+                </SuggestionGroup>
               )
             })}
           </div>
-          {/* The addresses come from OpenStreetMap through Photon. Credit
-              them (OpenStreetMap's licence asks for it) right under them,
-              outside the list so it isn't read as a suggestion. */}
-          {listShown && showsAddresses && (
-            <p className="px-3 pb-1 pt-2 text-small text-text-secondary">
-              Addresses from OpenStreetMap, found with Photon
-            </p>
-          )}
+          {/* Whenever addresses are looked up (3+ letters), say who looks
+              them up and credit OpenStreetMap, while searching too. */}
+          {wantsAddressSearch(value) && <AddressCredit />}
         </div>
       )}
     </form>
