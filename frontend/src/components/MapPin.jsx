@@ -11,9 +11,10 @@ import { FOCUS_RING } from './focusRing.js'
 // Red = a cache you haven't found yet. The found pins are the exact SVGs
 // exported from Figma (in src/assets/figma).
 //
-// Inside a Google Maps <AdvancedMarker>, the marker already handles clicks,
-// so use the pin on its own and pass hoverable, since it can be clicked:
-//   <AdvancedMarker onClick={...}><MapPin found hoverable /></AdvancedMarker>
+// On the map page each pin sits inside a map <Marker> in a button that
+// has the cache's full name, so use the pin on its own and pass hoverable,
+// since it can be clicked:
+//   <Marker …><button onClick={...} aria-label="…"><MapPin found hoverable /></button></Marker>
 // Anywhere else, pass onClick and a label and it becomes a real <button>:
 //   <MapPin onClick={select} label="Quad riddle" />
 // With neither, it's a decorative pin (e.g. on a cache's photo) and stays still.

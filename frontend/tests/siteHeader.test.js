@@ -46,7 +46,7 @@ test('site header renders its brand, navigation, active link, and mobile menu co
   // The header search, with a real search button.
   assert.match(markup, /role="search"/)
   assert.match(markup, /role="combobox"/)
-  assert.match(markup, /placeholder="Search caches"/)
+  assert.match(markup, /placeholder="Search caches or addresses"/)
   assert.match(markup, /aria-label="Go to the first match"/)
 })
 

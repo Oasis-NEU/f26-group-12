@@ -49,13 +49,16 @@ The prefix is an opt-in to publication, not a secret store.
 |---|---|---|
 | `VITE_SUPABASE_URL` | `frontend/.env.local` | Yes |
 | `VITE_SUPABASE_ANON_KEY` | `frontend/.env.local` | Yes — safe only with RLS enabled |
-| `VITE_GOOGLE_MAPS_API_KEY` | `frontend/.env.local` | Yes — must be referrer-restricted |
 | `ANTHROPIC_API_KEY` | `supabase secrets set` | **Never** — server-side only |
 | `SUPABASE_SERVICE_ROLE_KEY` | `supabase secrets set` | **Never** — server-side only |
 
 The anon key being public is why Row Level Security is mandatory:
 that key reaches every visitor's browser, so a table without
 policies is readable and writable by the whole internet.
+
+The maps (MapLibre with OpenFreeMap) and the address search (Photon)
+need no keys at all. The old `VITE_GOOGLE_MAPS_API_KEY` is no longer
+used; you can delete it from your `.env.local`.
 ## Working with Claude Code
 
 The repo ships with Claude Code skills and commands in `.claude/`,

@@ -163,3 +163,23 @@
     @apply outline-2 outline-offset-2 outline-focus;
   }
 }
+
+/* The map (MapLibre, components/BaseMap.jsx) draws a few things of its own,
+   which Tailwind classes can't reach, so they're styled here. These come
+   after MapLibre's stylesheet, so each starts with .maplibregl-map to win.
+   - The map itself can take keyboard focus (arrow keys pan it): show the
+     shared Focus Blue ring inside its edge, where it isn't cut off.
+   - The credits' (i) button gets the shared focus ring instead of
+     MapLibre's light blue glow, and the credits use our body font. */
+.maplibregl-map .maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.maplibregl-map .maplibregl-ctrl-attrib-button:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.maplibregl-map .maplibregl-ctrl-attrib {
+  font-family: var(--font-sans);
+}

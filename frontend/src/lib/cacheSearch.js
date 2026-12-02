@@ -4,8 +4,7 @@
 // list (mapData.js filterCaches): the text anywhere in the name or place,
 // ignoring case.
 //
-// Street addresses aren't searched yet (that needs a geocoding service);
-// see the map backlog.
+// Street addresses are looked up separately, with Photon (addressSearch.js).
 
 // Only what the suggestions show. Never secret_code.
 const SEARCH_COLUMNS = 'id,title,location_name'

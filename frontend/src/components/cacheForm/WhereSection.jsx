@@ -8,12 +8,11 @@ import FieldMessage from './FieldMessage.jsx'
 import FormSection from './FormSection.jsx'
 import { LOCATION_BUTTON_ID } from './formStyles.js'
 
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
 // GPS readings rougher than this get a warning (metres).
 const ROUGH_ACCURACY_M = 30
 
-// "Where is it?": the map to place the pin (when Google Maps is set up),
-// and "Use my current location", which works without a map and is quickest
+// "Where is it?": the map to place the pin (or, if the map can't load, a
+// dashed frame in its place), and "Use my current location", which works without a map and is quickest
 // when you're standing at the spot. The browser asks first; the location
 // only sets the pin (saved as the cache's spot), and says how accurate it
 // is, warning when it's rough. Then the location name.
@@ -27,6 +26,8 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
   const [accuracy, setAccuracy] = useState(null)
   // Whether "Use my current location" has set the pin on this page yet.
   const [moved, setMoved] = useState(false)
+  // The map couldn't load (offline, say), so the frame shows instead.
+  const [mapFailed, setMapFailed] = useState(false)
   const messageId = useId()
   // The saved spot, not moved yet (Edit cache only).
   const atSavedSpot = startsPlaced && !moved
@@ -53,9 +54,13 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
   let help = atSavedSpot ? 'Moves the pin to where you’re standing.' : 'Sets the pin to where you’re standing.'
   if (locating === 'locating') help = 'Finding where you are…'
   else if (locating === 'denied') {
-    help = 'Location is off for this site. Allow it in your browser’s settings, or place the pin on the map.'
+    help = mapFailed
+      ? 'Location is off for this site. Allow it in your browser’s settings.'
+      : 'Location is off for this site. Allow it in your browser’s settings, or place the pin on the map.'
   } else if (locating === 'unavailable') {
-    help = 'Your location isn’t available right now. Try again outside, or place the pin on the map.'
+    help = mapFailed
+      ? 'Your location isn’t available right now. Try again outside.'
+      : 'Your location isn’t available right now. Try again outside, or place the pin on the map.'
   } else if (accuracy !== null && position) {
     help =
       accuracy > ROUGH_ACCURACY_M
@@ -64,7 +69,7 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
   }
 
   // The no-map frame's two lines.
-  let frameTitle = 'The map isn’t set up here yet'
+  let frameTitle = 'The map couldn’t load'
   let frameHelp = 'Stand at the cache and use your current location.'
   if (position && atSavedSpot) {
     frameTitle = 'The pin is at the cache’s saved spot'
@@ -76,7 +81,7 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
 
   return (
     <FormSection title="Where is it?">
-      {GOOGLE_MAPS_API_KEY ? (
+      {!mapFailed ? (
         <LocationPicker
           position={position}
           onChange={(value) => {
@@ -84,11 +89,12 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
             setAccuracy(null)
             setMoved(true)
           }}
+          onFail={() => setMapFailed(true)}
           className="h-[180px] overflow-hidden rounded-2xl lg:h-[360px]"
         />
       ) : (
-        // No map here yet: a frame like the cache page's "no photo" one,
-        // pointing to the location button below.
+        // No map: a frame like the cache page's "no photo" one, pointing to
+        // the location button below.
         <div className="flex h-[180px] flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-border-input px-6 text-center contrast-more:border-text-secondary lg:h-[360px]">
           <p className="text-body-strong text-text-primary">{frameTitle}</p>
           <p className="text-small text-text-secondary">{frameHelp}</p>

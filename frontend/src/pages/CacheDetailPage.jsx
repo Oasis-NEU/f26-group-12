@@ -72,12 +72,11 @@ function CacheDetails({ cacheId, detail }) {
   const found = Boolean(find)
   // Your favorite caches, for the Favorite button beside the name.
   const saved = useSavedCaches(detail.userId ?? null)
-  // No photo? Show a small real map of the spot instead, when Google Maps is
-  // set up (same key as the map page) and the cache can still be hunted. If
-  // Maps fails to load, fall back to the empty photo frame.
+  // No photo? Show a small real map of the spot instead, while the cache can
+  // still be hunted. If the map can't load (offline, say), fall back to the
+  // empty photo frame.
   const [mapFailed, setMapFailed] = useState(false)
-  const showMap =
-    !cache.image && cache.is_active && !mapFailed && Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY) && Boolean(cacheCoordinates(cache))
+  const showMap = !cache.image && cache.is_active && !mapFailed && Boolean(cacheCoordinates(cache))
   const action = <FindAction cacheId={cacheId} find={find} isHider={detail.isHider} checking={detail.findChecking} />
   // With no hints (or if they failed to load) there's no trail to end at the
   // cache, so the card shows a plain divider and button instead.

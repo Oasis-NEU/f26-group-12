@@ -28,16 +28,14 @@ Core:
 - Edit cache (`/caches/:cacheId/edit`), using the same form pieces as Hide a cache (`components/cacheForm/`). The secret code is shown locked, with "Print slip" (the shared slip). "Take down cache" asks first, in the page ("Take it down?"), then sets `is_active = false`; a taken-down cache has "Put it back on the map" (`is_active = true`). Caches are never deleted. With unsaved changes, closing the tab and "Cancel" ask first (header links don't yet; see decisions).
 - Favorites: an ink heart on each cache card, the map's popup and phone card, and a labelled "Favorite" button on the cache page; a "Favorites" map filter. Found caches stay favorites. Stored in `saved_caches`. (A Favorites tab in the Journal comes with the Journal rebuild.)
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist.
+- Street addresses and named places in the header search (2026-12-02): picking one opens the map there (`/map?near=lat,lng&label=…`) with the nearest caches first; picking a cache still opens its page. They come from Photon, Komoot's free OpenStreetMap geocoder (see decisions for what that sends). The phone map's own search box doesn't suggest addresses yet.
 - Score and leaderboard: points are the difficulty of every cache you've found, added up. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
 Next:
 - "Found" tab in the UI separating caches you've found from ones you haven't
 - Log in with Google, plus the “Choose a username”
 - Map filters (All / To find / My finds): this replaces the “Found” tab already listed under Next.
-- Street addresses and named places in the header search (with the map
-  work): picking one opens the map there, nearest caches first; picking a
-  cache still opens its page. Needs a geocoding service (Photon is the free
-  option; Nominatim's public API doesn't allow search-as-you-type).
+- Address suggestions in the phone map's own search box (the header's has them).
 
 Nice-to-have:
 - AI-generated hints from images
@@ -56,6 +54,8 @@ Frontend goals: great design, clean and easy UI, fast.
 - **Server-side:** Supabase Edge Functions in supabase/functions/ (Deno). No separate backend folder.
 - Supabase URL and public key live in `frontend/.env.local` (copied from `frontend/.env.example`), which must stay in `.gitignore`. Share keys privately, never in the repo.
 - **Routing:** React Router (`react-router` package, not `react-router-dom`)
+- **Maps:** MapLibre (`maplibre-gl`, drawn through `react-map-gl/maplibre`) with OpenFreeMap's free vector street map, restyled in `frontend/src/lib/mapStyle.js`. No API key, account or card; the map's credits (OpenFreeMap, OpenMapTiles, OpenStreetMap) must stay visible. All three maps go through `components/BaseMap.jsx`.
+- **Address search:** Photon (`photon.komoot.io`), a free OpenStreetMap geocoder with no key, used within its fair-use terms (`frontend/src/lib/addressSearch.js`).
 - **Icons:** Lucide (`lucide-react`), matching the Lucide icons in Figma
 - **Design:** Figma file "Husky Design" (ask a teammate for access). Gray layouts for every page are on the Sketches page.
 
@@ -193,9 +193,9 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
 - **Search lives in the header** (desktop) and in the address bar as
   `/map?q=…`, so it's shared with the map's own search box (phones), survives
   a reload, and carries over from other pages. As you type, the header
-  suggests matching caches (open their page) and places hiders named (show
-  them on the map). Street addresses aren't searched yet; when added (with
-  the map work), picking one should open the map with the nearest caches. The logo is a red map pin with
+  suggests matching caches (open their page), places hiders named (show
+  them on the map) and street addresses (open the map there, nearest caches
+  first; see below). The logo is a red map pin with
   a cache box (not the old red "N" square).
 - **Logging in happens in a dialog on the page you're on** (2026-11-27). The
   heart when logged out (then that cache is favorited once they've logged
@@ -236,6 +236,27 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
 - **Taking a cache down asks first, in the page,** not with a browser
   pop-up, and can be undone: "Put it back on the map" sets `is_active`
   back to true (owners can already update `is_active`; no database change).
+- **Maps are MapLibre + OpenFreeMap, not Google Maps** (2026-12-02, team
+  sign-off). Google needed an API key tied to a billing card; MapLibre is
+  free and open source, and OpenFreeMap serves the map data (from
+  OpenStreetMap) with no key or account. The style starts from OpenFreeMap's
+  "bright" style and is toned down in code (`lib/mapStyle.js`: page-coloured
+  land, white roads, sage parks, no shop or transit icons; colours in
+  DESIGN.md → Map Style). `@vis.gl/react-google-maps` and the
+  `VITE_GOOGLE_MAPS_API_KEY` variable are gone; delete it from your
+  `.env.local` if you had it. With no key to set up, the "no map" states now
+  only mean the map couldn't load (offline, or the service is down).
+  "Get directions" on a cache page is still a plain Google Maps link, which
+  needs no key.
+- **Street addresses come from Photon, and what's typed goes to Komoot**
+  (2026-12-02). The header search sends the typed text (only from 3
+  characters, once typing pauses for 300ms, cancelling older requests) to
+  `photon.komoot.io`, run by Komoot, within its fair-use terms. It never
+  sends the person's location: results are biased toward a fixed point on
+  campus and a Boston-area box. Nothing is saved. A picked address is kept
+  in the map's address (`/map?near=lat,lng&label=…`), so it's the searched
+  spot, never where the person is. Suggestions credit "OpenStreetMap, found
+  with Photon".
 - **Links go places; buttons do things.** Underlined links only inside a
   sentence, to another page. Actions, and anything on its own line, are
   buttons: Primary (one per page), Secondary, then a quiet button with no
