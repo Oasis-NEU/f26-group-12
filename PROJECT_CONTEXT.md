@@ -264,6 +264,17 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
   moving to a cache puts it beside the panel, not behind it. A click or tap
   on the map closes the open popup or phone card; dragging doesn't. Phones
   keep the full-screen map with the List button.
+- **The maps load MapLibre and the style at the same time** (2026-12-02).
+  They used to load one after the other. Measured in headless Firefox on a
+  production build (cold cache, median of 5): the style and MapLibre are
+  both ready about 100 to 125ms sooner, and the first map tiles arrive about
+  90 to 130ms sooner. The style isn't also kept in `sessionStorage`: the
+  browser already caches it for a day and it's remembered in memory between
+  pages, and toning it down takes about 0.1ms. The map page doesn't re-render
+  while the map is dragged (it keeps no view state), so the pins and the
+  list aren't redrawn on every move. `npm run dev` is slower than the
+  real site (unminified MapLibre and its worker, about 4.4MB each), so judge
+  speed with `npm run build` and `npm run preview`.
 - **Links go places; buttons do things.** Underlined links only inside a
   sentence, to another page. Actions, and anything on its own line, are
   buttons: Primary (one per page), Secondary, then a quiet button with no

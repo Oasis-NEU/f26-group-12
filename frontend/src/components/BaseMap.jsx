@@ -31,13 +31,20 @@ import { loadMapStyle } from '../lib/mapStyle.js'
 // MapLibre itself, loaded the first time a page shows a map (it's big, so
 // pages without one don't wait for it). It draws the map in a background
 // "worker" script; Vite's ?url import gives that file's address, since
-// MapLibre can't find it by itself once Vite has bundled the app.
+// MapLibre can't find it by itself once Vite has bundled the app. Like the
+// style, it's loaded once per visit and shared by every map; a failed load
+// (offline, say) is forgotten, so "Try again" loads it again.
 let mapLibPromise = null
 function loadMapLib() {
-  mapLibPromise ??= import('maplibre-gl').then((maplibre) => {
-    maplibre.setWorkerUrl(maplibreWorkerUrl)
-    return maplibre
-  })
+  if (!mapLibPromise) {
+    mapLibPromise = import('maplibre-gl').then((maplibre) => {
+      maplibre.setWorkerUrl(maplibreWorkerUrl)
+      return maplibre
+    })
+    mapLibPromise.catch(() => {
+      mapLibPromise = null
+    })
+  }
   return mapLibPromise
 }
 
@@ -62,9 +69,13 @@ function BaseMap({ ref, onFail, onLoad, compact, children, ...mapProps }) {
     onFailRef.current?.()
   }
 
-  // Fetch the style (once per visit; lib/mapStyle.js remembers it).
+  // Fetch the style and MapLibre at the same time (both once per visit;
+  // later maps reuse them). They used to load one after the other, which
+  // made the first map wait for both in turn. The map is drawn once both
+  // have arrived.
   useEffect(() => {
     let active = true
+    const lib = loadMapLib()
     loadMapStyle()
       .then((loaded) => {
         if (active) setStyle(loaded)
@@ -72,6 +83,9 @@ function BaseMap({ ref, onFail, onLoad, compact, children, ...mapProps }) {
       .catch(() => {
         if (active) fail()
       })
+    lib.catch(() => {
+      if (active) fail()
+    })
     return () => {
       active = false
     }
