@@ -14,6 +14,7 @@ import RatingSummary from '../components/RatingSummary.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { placeName } from '../lib/cacheSearch.js'
 import { nearestFirst } from '../lib/distance.js'
+import { moveTo, zoomStep } from '../lib/mapMotion.js'
 import { readNear, readSearch, withNear, withSearch } from '../lib/searchQuery.js'
 import { useMapData } from '../lib/useMapData.js'
 import { useMyLocation } from '../lib/useMyLocation.js'
@@ -122,8 +123,10 @@ function SearchField({ value, onChange }) {
 }
 
 // The chip look: 32px, 8px corners. Selected is the dark Inverse fill.
+// Pressing shrinks it to 97% and the fill eases (150ms), like the Journal's
+// tabs; with reduced motion it still shrinks, just without the animation.
 function chipClass(selected) {
-  return `flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-label ${
+  return `flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-label active:scale-97 motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${
     selected
       ? 'border-bg-inverse bg-bg-inverse text-text-on-accent'
       : 'border-border-strong bg-bg-surface text-text-primary hover:bg-bg-subtle'
@@ -191,7 +194,7 @@ function NearLine({ place, compact, onClear }) {
         onClick={onClear}
         aria-label="Clear the address"
         title="Clear the address"
-        className={`flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:bg-bg-subtle hover:text-text-primary ${FOCUS_RING}`}
+        className={`flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:bg-bg-subtle hover:text-text-primary active:scale-97 motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
       >
         <X aria-hidden="true" size={18} />
       </button>
@@ -304,7 +307,7 @@ function CloseButton({ onClose }) {
       type="button"
       onClick={onClose}
       aria-label="Close"
-      className={`-m-2 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:text-text-primary ${FOCUS_RING}`}
+      className={`-m-2 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:text-text-primary active:scale-97 motion-safe:transition-[color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
     >
       <X aria-hidden="true" size={20} />
     </button>
@@ -316,6 +319,12 @@ function CloseButton({ onClose }) {
 // the right, clear of the 40px selected pin (as in Figma), and lets clicks
 // through so it never blocks the pin underneath. Its heading takes focus
 // when it opens (tabIndex -1), so keyboard and screen-reader users land in it.
+//
+// Motion: it fades in and grows from 97% out of its bottom-left corner, the
+// pin's side (150ms, the shared ease-out), like the account menu growing out
+// of the avatar. Opening another pin's popup plays it again from that pin
+// (the page gives each cache its own popup). Closing is instant. With
+// reduced motion it only fades.
 function PinPopup({ cache, rating, save, position, onClose }) {
   const keepFromMap = useKeepFromMap()
   return (
@@ -325,7 +334,7 @@ function PinPopup({ cache, rating, save, position, onClose }) {
           ref={keepFromMap}
           data-selection
           aria-labelledby="pin-popup-title"
-          className="pointer-events-auto flex w-[260px] flex-col gap-3 rounded-2xl bg-bg-surface p-4 shadow-overlay contrast-more:border contrast-more:border-border-input"
+          className="pointer-events-auto flex w-[260px] origin-bottom-left flex-col gap-3 rounded-2xl bg-bg-surface p-4 shadow-overlay transition-[opacity,scale] duration-150 ease-out starting:opacity-0 contrast-more:border contrast-more:border-border-input motion-safe:starting:scale-97"
         >
           <div className="flex items-start justify-between gap-2">
             <h2
@@ -356,12 +365,17 @@ function PinPopup({ cache, rating, save, position, onClose }) {
 // Phones: the card for the selected pin, under the map (the map shrinks to
 // make room, so the map's credits stay visible above it). Its shadow is
 // the Overlay shadow turned upward, since it rises from below.
+//
+// Motion: opening, it slides up from the bottom edge (250ms, the shared
+// ease-out), like the login sheet, so it's clear where it came from.
+// Picking another pin while it's open just changes what it says, and
+// closing is instant. With reduced motion it fades in instead.
 function SelectedCacheCard({ cache, rating, save, found, signedIn, onClose }) {
   return (
     <section
       data-selection
       aria-labelledby="selected-cache-title"
-      className="relative z-20 flex flex-col gap-3 rounded-t-2xl bg-bg-surface px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-6px_20px_0_rgb(23_27_24/0.14)] contrast-more:border-t contrast-more:border-border-input lg:hidden"
+      className="relative z-20 flex flex-col gap-3 rounded-t-2xl bg-bg-surface px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 shadow-[0_-6px_20px_0_rgb(23_27_24/0.14)] transition-[translate,opacity] duration-250 ease-out starting:translate-y-full contrast-more:border-t contrast-more:border-border-input motion-reduce:starting:translate-y-0 motion-reduce:starting:opacity-0 lg:hidden"
     >
       <div className="flex items-start justify-between gap-3">
         <h2
@@ -479,6 +493,10 @@ function MapPage() {
   const [selectedId, setSelectedId] = useState(null)
   // Phones only: the map, or the list instead of it.
   const [phoneView, setPhoneView] = useState('map')
+  // Whether the List / Map button has been pressed, so the swap fades
+  // (150ms) but the page itself doesn't fade in when it first opens.
+  const [swapped, setSwapped] = useState(false)
+  const swapFade = swapped ? 'max-lg:transition-opacity max-lg:duration-150 max-lg:ease-out max-lg:starting:opacity-0' : ''
   const [mapFailed, setMapFailed] = useState(false)
   // Bumped by "Try again" after a failed map, to start it over.
   const [mapAttempt, setMapAttempt] = useState(0)
@@ -593,15 +611,15 @@ function MapPage() {
     })
   }
 
-  // Moves the map to center (a { lat, lng }), at zoom if given, or zoomed
-  // in to at least CLOSE_ZOOM with closeUp. Does nothing before the map
-  // has loaded.
+  // Eases the map to center (a { lat, lng }), at zoom if given, or zoomed
+  // in to at least CLOSE_ZOOM with closeUp (300ms for a short move, 450ms
+  // for a long one, instant with reduced motion; lib/mapMotion.js). Does
+  // nothing before the map has loaded.
   function moveMap(center, { zoom, closeUp = false } = {}) {
     const map = mapRef.current
     if (!map) return
     const current = map.getZoom()
-    const nextZoom = zoom ?? (closeUp ? Math.max(current, CLOSE_ZOOM) : current)
-    map.jumpTo({ center: [center.lng, center.lat], zoom: nextZoom })
+    moveTo(map, center, zoom ?? (closeUp ? Math.max(current, CLOSE_ZOOM) : current))
   }
 
   // From the list: bring the map to the cache, zooming in if it's far out.
@@ -612,8 +630,7 @@ function MapPage() {
   }
 
   function zoom(step) {
-    const map = mapRef.current
-    if (map) map.zoomTo(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(map.getZoom()) + step)), { duration: 0 })
+    if (mapRef.current) zoomStep(mapRef.current, step, MIN_ZOOM, MAX_ZOOM)
   }
 
   function backToCampus() {
@@ -626,9 +643,10 @@ function MapPage() {
 
   // A searched address (arriving with ?near=, or picking another one while
   // here): centre the map on it, close enough to see the caches around it.
+  // Arriving, the map already starts there, so only a new pick moves it.
   useEffect(() => {
-    if (!mapLoaded || nearLat === undefined) return
-    mapRef.current?.jumpTo({ center: [nearLng, nearLat], zoom: CLOSE_ZOOM })
+    if (!mapLoaded || nearLat === undefined || !mapRef.current) return
+    moveTo(mapRef.current, { lat: nearLat, lng: nearLng }, CLOSE_ZOOM)
   }, [mapLoaded, nearLat, nearLng])
 
   // While searching, tell screen readers how many match, half a second after
@@ -717,7 +735,10 @@ function MapPage() {
               {mapReady && (
                 <button
                   type="button"
-                  onClick={() => setPhoneView(phoneList ? 'map' : 'list')}
+                  onClick={() => {
+                    setSwapped(true)
+                    setPhoneView(phoneList ? 'map' : 'list')
+                  }}
                   // Under 400px wide it's just the icon (named for screen
                   // readers), so all four chips fit beside it.
                   aria-label={phoneList ? 'Show the map' : 'Show the list'}
@@ -754,7 +775,7 @@ function MapPage() {
           {emptyNotice && <Notice>{emptyNotice}</Notice>}
 
           {/* The list: always on desktop, and on phones when it's showing. */}
-          <div className={`flex-col gap-3 ${phoneList ? 'flex' : 'hidden lg:flex'}`}>
+          <div className={`flex-col gap-3 ${phoneList ? 'flex' : 'hidden lg:flex'} ${swapFade}`}>
             {visibleCaches.length > 0 && (
               <p className="text-label text-text-secondary">
                 {countText(visibleCaches.length, activeFilter, Boolean(search.trim()))}
@@ -796,7 +817,7 @@ function MapPage() {
             list, this is left out; on desktop without a map it says why. */}
         <section
           aria-label="Map of caches"
-          className={`min-w-0 flex-1 flex-col bg-bg-subtle ${phoneList ? 'hidden lg:flex' : 'flex'}`}
+          className={`min-w-0 flex-1 flex-col bg-bg-subtle ${phoneList ? 'hidden lg:flex' : 'flex'} ${swapFade}`}
         >
           <div className="relative min-h-0 flex-1">
             {mapReady ? (
@@ -838,6 +859,7 @@ function MapPage() {
                 {myLocation.position && <PositionMarker position={myLocation.position} />}
                 {selectedCache && selectedPosition && (
                   <PinPopup
+                    key={selectedCache.id}
                     cache={selectedCache}
                     rating={ratingFor(selectedCache.id)}
                     save={favoriteButtonFor(selectedCache)}

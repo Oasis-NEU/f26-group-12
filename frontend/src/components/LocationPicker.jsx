@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef } from 'react'
 import { Marker } from 'react-map-gl/maplibre'
+import { moveTo, zoomStep } from '../lib/mapMotion.js'
 import BaseMap from './BaseMap.jsx'
 import { FOCUS_RING } from './focusRing.js'
 import { ZOOM_BUTTON, ZOOM_GROUP } from './mapButton.js'
@@ -62,18 +63,18 @@ function LocationPicker({ position, onChange, onFail, className = '' }) {
   }, [])
 
   // When the pin moves somewhere off the map (e.g. "Use my current
-  // location"), bring the map to it.
+  // location"), bring the map to it, easing like the map page's camera
+  // (lib/mapMotion.js). Moving the pin by hand never moves the map.
   const lat = hasPin ? position.lat : null
   const lng = hasPin ? position.lng : null
   useEffect(() => {
     const map = mapRef.current
     if (!map || lat === null || map.getBounds().contains([lng, lat])) return
-    map.jumpTo({ center: [lng, lat] })
+    moveTo(map, { lat, lng })
   }, [lat, lng])
 
   function zoom(step) {
-    const map = mapRef.current
-    if (map) map.zoomTo(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(map.getZoom()) + step)), { duration: 0 })
+    if (mapRef.current) zoomStep(mapRef.current, step, MIN_ZOOM, MAX_ZOOM)
   }
 
   return (
