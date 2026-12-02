@@ -27,14 +27,26 @@ export function prefersReducedMotion() {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 }
 
+// Whether center ({ lat, lng }) is in the part of the map people can see.
+// The map's padding is the part covered by something floating over it (on
+// desktop, the list panel on the left; see MapPage), so a spot behind the
+// panel doesn't count as on screen.
+export function isInView(map, center) {
+  const { x, y } = map.project([center.lng, center.lat])
+  const { clientWidth, clientHeight } = map.getContainer()
+  const { top, right, bottom, left } = map.getPadding()
+  return x >= left && x <= clientWidth - right && y >= top && y <= clientHeight - bottom
+}
+
 // How long to take moving to center ({ lat, lng }): short if it's already on
 // screen, longer if not, and no time at all with reduced motion.
 export function moveDuration(map, center, reduced = prefersReducedMotion()) {
   if (reduced) return 0
-  return map.getBounds().contains([center.lng, center.lat]) ? SHORT_MOVE_MS : LONG_MOVE_MS
+  return isInView(map, center) ? SHORT_MOVE_MS : LONG_MOVE_MS
 }
 
-// Eases map to center, at zoom (or the current zoom).
+// Eases map to center, at zoom (or the current zoom). The spot lands in the
+// middle of the visible part of the map (MapLibre leaves out the padding).
 export function moveTo(map, center, zoom = map.getZoom()) {
   map.easeTo({ center: [center.lng, center.lat], zoom, duration: moveDuration(map, center), easing: easeOut })
 }

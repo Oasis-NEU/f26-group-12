@@ -27,9 +27,12 @@ import { filterCaches } from './mapData.js'
 // Phones (the base styles): the map fills the screen, with search, the
 // filters and a List button floating on top. Tapping a pin brings up a card
 // for that cache under the map. "List" swaps the map for the list of caches.
-// Desktop (lg:): the list moves into a panel on the left, and the search is
-// the one in the header. Clicking a pin highlights its card in the list and
-// opens a small popup beside the pin instead of the card.
+// Desktop (lg:): the map fills everything under the header, the list floats
+// over it in a panel on the left, and the filters float in a bar along the
+// top, right of the panel. The search is the one in the header. Clicking a
+// pin highlights its card in the list and opens a small popup beside the
+// pin instead of the card. On both, a click or tap on the map itself closes
+// the popup or card.
 //
 // The search is kept in the address bar as ?q= (searchQuery.js), shared by
 // this page's search box and the header's. A street address picked in the
@@ -51,6 +54,12 @@ const CLOSE_ZOOM = 16
 // How far the zoom buttons go: from greater Boston to a single doorway.
 const MIN_ZOOM = 10
 const MAX_ZOOM = 19
+// Desktop: how much of the map's left side the floating list panel covers
+// (16px from the edge + 400px wide). The map is told about it (its
+// "padding"), so moving to a cache puts it in the middle of the part you can
+// see, not behind the panel. Phones have nothing over the map's sides.
+const PANEL_PADDING = { top: 0, right: 0, bottom: 0, left: 416 }
+const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 }
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'to-find', label: 'To find' },
@@ -577,15 +586,30 @@ function MapPage() {
   }, [focusRequest, isDesktop])
 
   // Close the popup or card. If focus was inside it, put focus back where it
-  // was before (the card in the list, or the pin).
-  function closeSelection() {
+  // was before (the card in the list, or the pin). Closed by a click on the
+  // map, focus goes to the map instead, where the person just clicked (a
+  // card in the list could be far from there).
+  function closeSelection({ fromMap = false } = {}) {
     const active = document.activeElement
     const focusInside = active === document.body || Boolean(active?.closest('[data-selection]'))
     setSelectedId(null)
-    if (focusInside && openerRef.current?.isConnected) openerRef.current.focus({ preventScroll: true })
+    if (!focusInside) return
+    if (fromMap) mapRef.current?.getCanvas().focus({ preventScroll: true })
+    else if (openerRef.current?.isConnected) openerRef.current.focus({ preventScroll: true })
   }
 
-  // Escape closes it too. closeSelection only uses a state setter and a ref,
+  // A click or tap on the map closes the popup or card. MapLibre only calls
+  // this for a real click (a press that moved less than a few pixels), so
+  // dragging the map leaves it open. Clicks on a pin or inside the popup
+  // reach the map too (they're drawn inside it), so those are left out: a
+  // pin selects itself, and the popup's own buttons do their own thing.
+  function closeFromMap(event) {
+    if (!selectedId) return
+    if (event.originalEvent.target.closest?.('.maplibregl-marker')) return
+    closeSelection({ fromMap: true })
+  }
+
+  // Escape closes it too. closeSelection only uses a state setter and refs,
   // which never change, so it isn't listed as a dependency.
   useEffect(() => {
     if (!selectedId) return
@@ -649,6 +673,12 @@ function MapPage() {
     moveTo(mapRef.current, { lat: nearLat, lng: nearLng }, CLOSE_ZOOM)
   }, [mapLoaded, nearLat, nearLng])
 
+  // Desktop: tell the map the panel covers its left side (see
+  // PANEL_PADDING), and stop when the window narrows to the phone layout.
+  useEffect(() => {
+    if (mapLoaded) mapRef.current?.setPadding(isDesktop ? PANEL_PADDING : NO_PADDING)
+  }, [mapLoaded, isDesktop])
+
   // While searching, tell screen readers how many match, half a second after
   // typing stops (not on every letter).
   const [searchAnnouncement, setSearchAnnouncement] = useState('')
@@ -711,16 +741,37 @@ function MapPage() {
 
       {/* The page's own <main> (Layout leaves it out here), with the header outside it. */}
       <main id="main-content" tabIndex={-1} className="relative flex min-h-0 flex-1 outline-none">
+        {/* Desktop, logged in: the filters (and, when live updates stop, a
+            note about it) float in a bar along the top of the map, right of
+            the panel; the note moves under the filters when there isn't room
+            beside them. The bar comes first so Tab reaches the filters
+            before the list. The row lets clicks through between its pieces,
+            so the map can still be dragged there. */}
+        {isDesktop && signedIn && (
+          <div className="pointer-events-none absolute left-108 right-4 top-4 z-10 flex flex-wrap items-start gap-3 *:pointer-events-auto">
+            <div className="rounded-2xl bg-bg-surface p-2 shadow-overlay contrast-more:border contrast-more:border-border-input">
+              <FilterChips value={activeFilter} onChange={setFilter} />
+            </div>
+            {liveMessage && (
+              <p className="ml-auto max-w-[240px] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-secondary shadow-overlay">
+                {liveMessage}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Heading, search, filters and the list. Phones showing the map:
             search and filters float over the top of it (the gaps let the map
             be dragged). Phones showing the list: it fills the screen.
-            Desktop: a 400px panel on the left. */}
+            Desktop: a 400px panel floating over the map's left side, 16px
+            from the edges, with its own scroll. It's an overlay, so it takes
+            the Overlay shadow (DESIGN.md, The Flat Field Rule). */}
         <div
           className={`flex flex-col gap-3 ${
             floating
               ? 'absolute inset-x-0 top-0 z-10 p-4 max-lg:pointer-events-none max-lg:*:pointer-events-auto'
               : 'min-w-0 flex-1 overflow-y-auto p-4'
-          } lg:pointer-events-auto lg:static lg:w-[400px] lg:flex-none lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-border-subtle lg:p-6 lg:contrast-more:border-border-input`}
+          } lg:pointer-events-auto lg:absolute lg:bottom-4 lg:left-4 lg:right-auto lg:top-4 lg:z-10 lg:w-[400px] lg:flex-none lg:overflow-y-auto lg:overscroll-contain lg:rounded-2xl lg:border lg:border-border-subtle lg:bg-bg-page lg:p-6 lg:shadow-overlay lg:contrast-more:border-border-input`}
         >
           {/* The page heading, set like a place label. Over the phone map
               there's no room for it, so there it's for screen readers only. */}
@@ -728,9 +779,11 @@ function MapPage() {
             Caches near campus
           </h1>
           <SearchField value={search} onChange={setSearch} />
+          {/* Phones: the filters, then the List / Map button. (Desktop's
+              filters are in the bar over the map.) */}
           {(signedIn || mapReady) && (
-            <div className="flex items-center gap-2">
-              {signedIn && <FilterChips value={activeFilter} onChange={setFilter} />}
+            <div className="flex items-center gap-2 lg:hidden">
+              {signedIn && !isDesktop && <FilterChips value={activeFilter} onChange={setFilter} />}
               {/* Phones with a map: swap between the map and the list. */}
               {mapReady && (
                 <button
@@ -814,10 +867,11 @@ function MapPage() {
         </div>
 
         {/* The map, with the phone card under it. On phones showing the
-            list, this is left out; on desktop without a map it says why. */}
+            list, this is left out; on desktop it fills the whole area under
+            the panel and the filter bar, and without a map it says why. */}
         <section
           aria-label="Map of caches"
-          className={`min-w-0 flex-1 flex-col bg-bg-subtle ${phoneList ? 'hidden lg:flex' : 'flex'} ${swapFade}`}
+          className={`min-w-0 flex-1 flex-col bg-bg-subtle ${phoneList ? 'hidden lg:flex' : 'flex'} ${swapFade} lg:absolute lg:inset-0`}
         >
           <div className="relative min-h-0 flex-1">
             {mapReady ? (
@@ -830,10 +884,14 @@ function MapPage() {
                   longitude: near?.lng ?? CAMPUS_CENTER.lng,
                   latitude: near?.lat ?? CAMPUS_CENTER.lat,
                   zoom: near ? CLOSE_ZOOM : CAMPUS_ZOOM,
+                  // Desktop starts with campus in the middle of the part
+                  // beside the panel.
+                  padding: isDesktop ? PANEL_PADDING : NO_PADDING,
                 }}
                 minZoom={MIN_ZOOM}
                 maxZoom={MAX_ZOOM}
                 onLoad={() => setMapLoaded(true)}
+                onClick={closeFromMap}
                 onFail={() => {
                   setMapLoaded(false)
                   setMapFailed(true)
@@ -869,7 +927,8 @@ function MapPage() {
                 )}
               </BaseMap>
             ) : (
-              <div className="flex size-full items-center justify-center p-6">
+              // Desktop: centred in the part beside the panel.
+              <div className="flex size-full items-center justify-center p-6 lg:pl-110">
                 <div className="max-w-sm text-center">
                   <p className="text-body-strong text-text-primary">The map couldn’t load</p>
                   <p className="mt-1 text-balance text-small text-text-secondary">
@@ -880,11 +939,6 @@ function MapPage() {
               </div>
             )}
 
-            {liveMessage && (
-              <p className="absolute right-6 top-6 z-10 hidden max-w-[240px] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-secondary shadow-overlay lg:block">
-                {liveMessage}
-              </p>
-            )}
             {mapReady && (
               <MapControls
                 locationStatus={myLocation.status}

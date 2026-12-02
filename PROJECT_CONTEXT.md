@@ -257,6 +257,13 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
   in the map's address (`/map?near=lat,lng&label=…`), so it's the searched
   spot, never where the person is. Suggestions credit "OpenStreetMap, found
   with Photon".
+- **On desktop the map fills the page and the list floats over it**
+  (2026-12-02), like AllTrails: a 400px panel 16px in from the left with its
+  own scroll, and the filters in a small bar along the map's top (DESIGN.md
+  → Map Page). The map's camera is told the panel covers its left side, so
+  moving to a cache puts it beside the panel, not behind it. A click or tap
+  on the map closes the open popup or phone card; dragging doesn't. Phones
+  keep the full-screen map with the List button.
 - **Links go places; buttons do things.** Underlined links only inside a
   sentence, to another page. Actions, and anything on its own line, are
   buttons: Primary (one per page), Secondary, then a quiet button with no
