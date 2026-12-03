@@ -1,0 +1,458 @@
+import { Check, ChevronRight, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { getInitials } from '../components/accountData.js'
+import Button from '../components/Button.jsx'
+import { RISE_IN } from '../components/cacheForm/formStyles.js'
+import { FOCUS_RING } from '../components/focusRing.js'
+import LoginRequired from '../components/login/LoginRequired.jsx'
+import SiteHeader from '../components/SiteHeader.jsx'
+import TextField from '../components/TextField.jsx'
+import { USERNAME_MAX_LENGTH, checkUsername } from '../lib/auth.js'
+import { findDateText, isPlaceholderUsername, joinedText, rankText, statLabels } from '../lib/profile.js'
+import { useProfile } from '../lib/useProfile.js'
+
+// Profile: /profile. Your own account (there's no Figma section for it; it
+// follows the cache page's look and My caches' layout).
+//
+// At the top, who you are: your initials in the header's Subtle circle,
+// your username as the page's heading, the email you log in with and when
+// you joined, and "Edit username". Then your three numbers, each one a way
+// into the page where it lives:
+//   points         -> Leaderboard (with your place on it)
+//   caches found   -> Journal
+//   caches hidden  -> My caches
+// so the page doesn't repeat those pages, it points at them. Under them,
+// your last find (its cache's name links to it). With no finds yet, a card
+// offers "Find a cache" (the map). "Log out" is last. Signed-out visitors get the login dialog over the page, and the
+// profile appears once they've logged in. The data comes from useProfile
+// (src/lib).
+//
+// Editing the username happens in place: the name's block turns into a
+// Username field with "Save username" and "Cancel" (Esc cancels too).
+// Taken names and other problems show under the field; once saved, the
+// new name is the heading and "Username saved." shows under it.
+//
+// Phones (the base styles): everything stacks; "Log out" and "Find a
+// cache" are full width, "Edit username" hugs its words.
+// Desktop (lg:): a centred 768px column, like My caches.
+
+const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-more:border-border-input'
+
+// Motion (DESIGN.md): only what someone did moves, on the shared ease-out.
+//   ARRIVE  the profile loads a moment after the page, so when it (or the
+//           error) arrives it fades in once, all together (200ms),
+//           replacing the loading notice, like My caches and the
+//           Leaderboard. Opacity only, so reduced motion keeps it.
+//   RISE_IN the username form (after "Edit username") and "Username saved."
+//           fade in and rise 4px (200ms); with reduced motion they only
+//           fade. Closing the form is instant, like the menus.
+// Rows take the page colour on hover and the Subtle fill while pressed
+// (rather than shrinking, which would pull a full-width row off the
+// card's edges); buttons press like every Button.
+const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
+
+// Quiet button: no outline, Subtle fill on hover (150ms), 48px.
+const QUIET_BUTTON = `flex h-12 cursor-pointer items-center justify-center rounded-lg px-4 text-label text-text-primary hover:bg-bg-subtle active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`
+
+// Loading and errors: a short message in a white box, like My caches'.
+function Notice({ children, role = 'status' }) {
+  return (
+    <div role={role} className={`${CARD} p-4 text-body text-text-secondary`}>
+      {children}
+    </div>
+  )
+}
+
+// The username with places to break after "_", "." and "-", so a long
+// name like "the_real_husky_hunter" wraps between its words on a narrow
+// phone instead of mid-word (it still breaks anywhere if a part won't fit).
+function BreakableName({ name }) {
+  const parts = name.split(/(?<=[_.-])/)
+  return parts.map((part, index) => (
+    <span key={index}>
+      {part}
+      {index < parts.length - 1 && <wbr />}
+    </span>
+  ))
+}
+
+// Your initials, as in the header's account button, at 64px. A stand-in
+// name gets a plain person icon instead ("US" from "user_…" would read as
+// a word).
+function Avatar({ username, placeholder }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-16 shrink-0 items-center justify-center rounded-full bg-bg-subtle text-heading text-text-primary"
+    >
+      {placeholder ? <UserRound size={28} strokeWidth={2} /> : getInitials(username)}
+    </span>
+  )
+}
+
+// The username field, with "Save username" and "Cancel". initial: what the
+// field starts with; unchanged: the current username (saving it again just
+// closes the form). onSave(name) resolves once it's saved, or throws an
+// Error to show under the field.
+function UsernameForm({ initial, unchanged, onSave, onCancel }) {
+  const [value, setValue] = useState(initial)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  // Counts tries, so the same problem twice is still read out (a new line
+  // in the live region each time).
+  const [tries, setTries] = useState(0)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (saving) return
+    setTries((count) => count + 1)
+    // Unchanged: nothing to save.
+    if (value.trim() === unchanged) {
+      onCancel()
+      return
+    }
+    const problem = checkUsername(value)
+    if (problem) {
+      setError(problem)
+      inputRef.current?.focus()
+      return
+    }
+    setSaving(true)
+    try {
+      await onSave(value)
+    } catch (problemSaving) {
+      setError(problemSaving.message)
+      setSaving(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !saving) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
+      noValidate
+      className={`flex w-full flex-col gap-4 lg:max-w-[28rem] ${RISE_IN}`}
+    >
+      <TextField
+        ref={inputRef}
+        label="Username"
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value)
+          setError('')
+        }}
+        // A little past the limit, so a pasted long name shows the length
+        // message instead of being cut off without a word.
+        maxLength={USERNAME_MAX_LENGTH + 10}
+        // Locked while it saves, so what's saved is what's shown.
+        readOnly={saving}
+        autoComplete="nickname"
+        autoCapitalize="none"
+        spellCheck={false}
+        help={`Up to ${USERNAME_MAX_LENGTH} characters. Everyone sees it on the leaderboard.`}
+        error={error}
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button type="submit" aria-disabled={saving || undefined} className="aria-disabled:cursor-wait max-lg:flex-1">
+          {saving ? 'Saving…' : 'Save username'}
+        </Button>
+        {/* Ignored while saving: the save can't be stopped once it's sent. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (!saving) onCancel()
+          }}
+          aria-disabled={saving || undefined}
+          className={QUIET_BUTTON}
+        >
+          Cancel
+        </button>
+      </div>
+      {/* Focus is already in the field when Enter submits, so moving it
+          there says nothing: this reads out "Saving…" and any problem. */}
+      <p role="status" className="sr-only">
+        {saving ? 'Saving your username.' : error && <span key={tries}>{error}</span>}
+      </p>
+    </form>
+  )
+}
+
+// Your newest find, as one line under your numbers, with the cache's name
+// as a link in the sentence (Links Go Places). Its place is in brackets as
+// the hider wrote it ("near Snell Library"), so no word is added before
+// it. A cache taken down since can't be opened, so it isn't named.
+function LastFind({ find }) {
+  const date = findDateText(find.foundAt)
+  const on = date ? ` on ${date}` : ''
+  const { cache } = find
+  if (!cache) {
+    return <p className="text-body text-text-primary">Your last find{on} was a cache that’s since been taken down.</p>
+  }
+  return (
+    <p className="text-body text-text-primary">
+      Your last find was{' '}
+      <Link
+        to={`/caches/${cache.id}`}
+        className={`-my-1 rounded-sm py-1 font-bold text-text-primary underline underline-offset-4 ${FOCUS_RING}`}
+      >
+        {cache.title}
+      </Link>
+      {cache.location_name ? ` (${cache.location_name})` : ''}
+      {on}.
+    </p>
+  )
+}
+
+// One of your numbers, as a row that goes to the page it lives on.
+function StatRow({ to, value, label, detail, destination }) {
+  return (
+    <li className="first:*:rounded-t-[calc(var(--radius-2xl)-1px)] last:*:rounded-b-[calc(var(--radius-2xl)-1px)]">
+      <Link
+        to={to}
+        // The focus ring (the shared blue 2px) is drawn inside the row,
+        // with no gap, since the card's edge would hide one drawn outside;
+        // the first and last rows round their corners to the card's, so
+        // the hover fill and the ring follow it.
+        className="group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6"
+      >
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-title text-text-primary tabular-nums">{value}</span>
+            <span className="text-body text-text-primary">{label}</span>
+          </span>
+          {detail && <span className="text-small text-text-secondary">{detail}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-label text-text-secondary group-hover:text-text-primary motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out">
+          {destination}
+          <ChevronRight aria-hidden="true" size={18} strokeWidth={2.25} />
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+function ProfilePage() {
+  const me = useProfile()
+  const navigate = useNavigate()
+  const [editing, setEditing] = useState(false)
+  // "Username saved.", shown under the name after a save. Put into a live
+  // region that's already on the page, so screen readers read it out.
+  const [saved, setSaved] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const editButtonRef = useRef(null)
+  // Focus goes back to "Edit username" after saving or cancelling, once
+  // it's back on the page.
+  const returnFocus = useRef(false)
+
+  useEffect(() => {
+    if (editing || !returnFocus.current) return
+    returnFocus.current = false
+    editButtonRef.current?.focus()
+  }, [editing])
+
+  function startEditing() {
+    setSaved(false)
+    setEditing(true)
+  }
+
+  function stopEditing() {
+    returnFocus.current = true
+    setEditing(false)
+  }
+
+  async function saveName(name) {
+    await me.changeUsername(name)
+    setSaved(true)
+    stopEditing()
+  }
+
+  async function logOut() {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await me.logOut()
+    } finally {
+      navigate('/')
+    }
+  }
+
+  const { profile } = me
+  const signedIn = Boolean(me.user)
+
+  let content
+  if (me.user === null) {
+    // Signed out: the login dialog opens over the page, and the profile
+    // appears once they've logged in (useProfile notices).
+    content = (
+      <LoginRequired heading="Your profile" task="see your profile">
+        Your profile shows your points, the caches you’ve found and hidden, and your username. Log in to see it.
+      </LoginRequired>
+    )
+  } else if (!signedIn || me.loading) {
+    content = (
+      <>
+        <h1 className="sr-only">Your profile</h1>
+        <Notice>Loading your profile…</Notice>
+      </>
+    )
+  } else if (me.error || !profile) {
+    content = (
+      <>
+        <h1 className="text-title text-text-primary lg:text-display">Your profile</h1>
+        <Notice role="alert">
+          Your profile couldn’t load. Check your connection and{' '}
+          <button
+            type="button"
+            onClick={me.retry}
+            className={`-my-1 cursor-pointer rounded-lg py-1 font-bold text-text-primary underline ${FOCUS_RING}`}
+          >
+            try again
+          </button>
+          .
+        </Notice>
+      </>
+    )
+  } else {
+    const labels = statLabels(profile)
+    const joined = joinedText(profile.joinedAt)
+    // Made without a username (the database's "user_…" name): say so, and
+    // the button offers to choose one.
+    const placeholder = isPlaceholderUsername(profile.username, me.user.id)
+    content = (
+      <div className={`flex flex-col gap-8 lg:gap-10 ${ARRIVE}`}>
+        <section aria-label="Your account" className="flex flex-col gap-4">
+          <div className="flex items-center gap-4">
+            <Avatar username={profile.username} placeholder={placeholder} />
+            <div className="flex min-w-0 flex-col">
+              <h1 className="wrap-anywhere text-title text-text-primary lg:text-display">
+                <BreakableName name={profile.username} />
+              </h1>
+              {me.user.email && <p className="wrap-anywhere text-small text-text-secondary">{me.user.email}</p>}
+              {joined && <p className="text-small text-text-secondary">{joined}</p>}
+            </div>
+          </div>
+          {placeholder && !editing && (
+            <p className="text-body text-text-primary">
+              This is a stand-in username. Choose your own, so people know you on the leaderboard.
+            </p>
+          )}
+          {editing ? (
+            <UsernameForm
+              initial={placeholder ? '' : profile.username}
+              unchanged={profile.username}
+              onSave={saveName}
+              onCancel={stopEditing}
+            />
+          ) : (
+            // Hugs its words, so it doesn't outweigh your numbers; full
+            // width on phones only for a stand-in name, where choosing one
+            // is the main job.
+            <Button
+              ref={editButtonRef}
+              variant="secondary"
+              onClick={startEditing}
+              className={`w-fit ${placeholder ? 'max-lg:w-full' : ''}`}
+            >
+              {placeholder ? 'Choose a username' : 'Edit username'}
+            </Button>
+          )}
+          {/* Always here (empty until a save), so it's read out. Pulled up
+              over the column's gap while empty, so it takes no room. */}
+          <div role="status" className={saved && !editing ? '' : '-mt-4'}>
+            {saved && !editing && (
+              <p className={`flex items-center gap-2 text-small text-text-primary ${RISE_IN}`}>
+                {/* Ink, not green: green only ever means "found". */}
+                <Check aria-hidden="true" size={18} strokeWidth={2.5} className="shrink-0" />
+                Username saved.
+              </p>
+            )}
+          </div>
+        </section>
+
+        <section aria-labelledby="profile-numbers" className="flex flex-col gap-3">
+          <h2 id="profile-numbers" className="text-heading text-text-primary">
+            Your activity
+          </h2>
+          <ul className={`${CARD} divide-y divide-border-subtle contrast-more:divide-border-input`}>
+            <StatRow
+              to="/leaderboard"
+              value={profile.points}
+              label={labels.points}
+              detail={rankText(profile)}
+              destination="Leaderboard"
+            />
+            <StatRow to="/journal" value={profile.finds} label={labels.finds} destination="Journal" />
+            <StatRow to="/my-caches" value={profile.hidden} label={labels.hidden} destination="My caches" />
+          </ul>
+          {profile.lastFind && <LastFind find={profile.lastFind} />}
+          <p className="text-small text-text-secondary">Each find earns its difficulty in points.</p>
+        </section>
+
+        {profile.finds === 0 && (
+          // No finds yet: the way to the first one. The page's red button,
+          // unless "Save username" is showing (one red button at a time).
+          <section aria-labelledby="first-find" className={`${CARD} flex flex-col items-start gap-4 p-4 lg:p-6`}>
+            <div className="flex flex-col gap-1">
+              <h2 id="first-find" className="text-body-strong text-text-primary">
+                Find your first cache
+              </h2>
+              <p className="text-small text-text-secondary">
+                Pick one on the map, follow its hints, and type the code inside to log it.
+              </p>
+            </div>
+            <Button to="/map" variant={editing ? 'secondary' : 'primary'} className="max-lg:w-full">
+              Find a cache
+            </Button>
+          </section>
+        )}
+
+        <div className="border-t border-border-subtle pt-6 contrast-more:border-border-input">
+          <Button
+            variant="secondary"
+            onClick={logOut}
+            aria-disabled={loggingOut || undefined}
+            className="aria-disabled:cursor-wait max-lg:w-full"
+          >
+            {loggingOut ? 'Logging out…' : 'Log out'}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-bg-page text-text-primary">
+      <title>Your profile · HuskyCache</title>
+      {/* Hidden until someone presses Tab, so keyboard users can jump past the header. */}
+      <a
+        href="#main-content"
+        className={`sr-only rounded-lg bg-bg-surface px-4 py-2 text-label text-text-primary focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 ${FOCUS_RING}`}
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      {/* The page's own <main> (Layout leaves it out here), with the header outside it.
+          tabIndex={-1} lets the skip link move focus here. */}
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+        <div className="flex w-full flex-col gap-4 p-4 pb-10 lg:mx-auto lg:max-w-3xl lg:px-0 lg:pb-12 lg:pt-10">
+          {content}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default ProfilePage

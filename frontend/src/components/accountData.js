@@ -1,5 +1,14 @@
 // Data helpers for the account menu in SiteHeader.
 
+// Tells the header when someone changes their username (on the Profile
+// page), so the account menu shows the new name straight away instead of
+// after its next reload. detail: { userId, username }.
+export const accountChanges = new EventTarget()
+
+export function announceUsername(userId, username) {
+  accountChanges.dispatchEvent(new CustomEvent('username', { detail: { userId, username } }))
+}
+
 // Loads what the menu shows about the logged-in person: their username and
 // points. Points = the sum of finds.points, which each find stores when
 // it's logged (its cache's difficulty then; see PROJECT_CONTEXT.md). The

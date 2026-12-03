@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useState } from 'react'
+import { announceUsername } from '../components/accountData.js'
+import { loadProfile, saveUsername } from './profile.js'
+import { supabase } from './supabaseClient.js'
+
+// Everything the Profile page loads, in one hook:
+//   - who's signed in, and their email (signed out, the page opens the
+//     login dialog)
+//   - their profile: username, when they joined, points, finds, caches
+//     hidden and leaderboard place (see profile.js)
+// plus saveUsername(name), which saves a new username and shows it here
+// straight away, and logOut().
+//
+// A "hook" is a function starting with "use" that a component calls to get
+// state that updates over time.
+
+export function useProfile() {
+  // undefined while checking, then { id, email }, or null when signed out.
+  const [user, setUser] = useState(undefined)
+  // Bumped by retry(), so the profile loads again.
+  const [attempt, setAttempt] = useState(0)
+  // The last finished load, tagged with whose profile and which try it was.
+  // If that isn't the current one yet, we're still loading.
+  const [result, setResult] = useState({ key: null, profile: null, error: false })
+  const userId = user?.id
+  const key = `${userId}:${attempt}`
+
+  // Find out who is signed in, and keep listening in case that changes.
+  useEffect(() => {
+    let active = true
+    function update(session) {
+      if (!active) return
+      const next = session?.user ? { id: session.user.id, email: session.user.email ?? '' } : null
+      // Same person (e.g. the token refreshed): keep the object, so nothing reloads.
+      setUser((current) => (current && next && current.id === next.id && current.email === next.email ? current : next))
+    }
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => update(session))
+    supabase.auth
+      .getSession()
+      .then(({ data }) => update(data.session))
+      // If the session check fails, treat them as signed out instead of loading forever.
+      .catch(() => update(null))
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  // Load the profile whenever the signed-in person changes (or on retry).
+  useEffect(() => {
+    if (!userId) return
+    // "active" stops a slow, out-of-date request from overwriting newer data.
+    let active = true
+    loadProfile(supabase, userId)
+      .then((profile) => {
+        if (active) setResult({ key, profile, error: false })
+      })
+      .catch(() => {
+        if (active) setResult({ key, profile: null, error: true })
+      })
+    return () => {
+      active = false
+    }
+  }, [userId, key])
+
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+
+  // Saves the new username and puts it on the page. Throws an Error whose
+  // message is what to show under the field.
+  const changeUsername = useCallback(
+    async (username) => {
+      const saved = await saveUsername(supabase, userId, username)
+      // The header's account menu shows it too.
+      announceUsername(userId, saved)
+      setResult((current) =>
+        current.key === key && current.profile ? { ...current, profile: { ...current.profile, username: saved } } : current,
+      )
+      return saved
+    },
+    [userId, key],
+  )
+
+  const logOut = useCallback(() => supabase.auth.signOut(), [])
+
+  const current = result.key === key
+  return {
+    user,
+    loading: Boolean(userId) && !current,
+    error: current && result.error,
+    profile: current ? result.profile : null,
+    retry,
+    changeUsername,
+    logOut,
+  }
+}
