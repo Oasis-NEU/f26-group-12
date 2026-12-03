@@ -180,9 +180,9 @@ function SlipReady({ cache, onStartAnother }) {
       </p>
       <div className={`flex w-full flex-col items-center gap-1.5 rounded-2xl bg-bg-subtle p-5 ${RISE_IN}`}>
         <p className="text-label text-text-secondary">Secret code</p>
-        {/* Bigger than the Code style (Figma's 32px), for reading off the screen. */}
+        {/* Code Large: bigger than the Code style (Figma's 32px), for reading off the screen. */}
         <div className="flex items-center gap-2 pl-14">
-          <p className="font-mono text-[2rem]/[2.75rem] font-bold tracking-[4px] text-text-primary">
+          <p className="text-code-large text-text-primary">
             <span aria-hidden="true">{cache.secretCode}</span>
             <span className="sr-only">{spelled(cache.secretCode)}</span>
           </p>
@@ -209,7 +209,12 @@ function SlipReady({ cache, onStartAnother }) {
             </span>
           </button>
         </div>
-        {copy === 'failed' && <p className="text-small text-error">Couldn’t copy. Write it down instead.</p>}
+        {/* role="alert", so screen readers hear it too. */}
+        {copy === 'failed' && (
+          <p role="alert" className="text-small text-error">
+            Couldn’t copy. Write it down instead.
+          </p>
+        )}
         <p className="sr-only" aria-live="polite">
           {copy === 'copied' ? 'Code copied.' : ''}
         </p>
@@ -260,7 +265,7 @@ function emptyForm() {
 }
 
 function AddCachePage() {
-  const { userId, unplaced } = useHideCache()
+  const { userId, waiting } = useHideCache()
   const { openLogin } = useLoginDialog()
   // Starts from the draft kept for this tab, if any (with a new code only
   // if it had none).
@@ -383,7 +388,7 @@ function AddCachePage() {
 
   let content = null
   let title = 'Hide a cache'
-  if (userId === undefined || (userId && !hidden && !needsLogin && unplaced === undefined)) {
+  if (userId === undefined || (userId && !hidden && !needsLogin && waiting === undefined)) {
     content = (
       <p role="status" className="text-body text-text-secondary">
         Loading…
@@ -448,21 +453,42 @@ function AddCachePage() {
               Hide a cache
             </h1>
             <p className="text-small text-text-secondary lg:text-body">
-              Fill in the details and print the slip here. You’ll drop the pin later, standing at the spot.
+              Fill in the details and print the slip here. You’ll place it later, standing at the spot.
             </p>
           </div>
-          {/* Caches saved with a slip but not placed yet: a reminder that
-              they're waiting, in case that's what they came to do. It's
-              counted before the form shows, so it never pushes it down. */}
-          {unplaced > 0 && (
-            <p className="rounded-2xl border border-border-subtle bg-bg-surface px-4 py-3 text-body text-text-primary contrast-more:border-border-input">
-              You have {unplaced === 1 ? 'a cache' : `${unplaced} caches`} waiting to be placed. Find{' '}
-              {unplaced === 1 ? 'it' : 'them'} in{' '}
-              <Link to="/my-caches" className={TEXT_LINK}>
-                My caches
-              </Link>
-              .
-            </p>
+          {/* Caches saved with a slip but not placed yet, in case placing
+              one is what they came to do (someone at the spot often taps
+              "Hide a cache"). One waiting: "Place it" goes straight there;
+              several: to My caches, where they're listed. Secondary, so
+              "Get your slip" stays the page's one red button. Loaded before
+              the form shows, so it never pushes it down. */}
+          {waiting.count > 0 && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-bg-surface p-4 contrast-more:border-border-input lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+              <p className="min-w-0 text-body text-text-primary">
+                {waiting.count === 1 && waiting.latest ? (
+                  <>
+                    “<span className="wrap-break-word">{waiting.latest.title}</span>” has a slip but isn’t on the map
+                    yet. At the spot now?
+                  </>
+                ) : (
+                  `You have ${waiting.count} caches with a slip that aren’t on the map yet.`
+                )}
+              </p>
+              {waiting.count === 1 && waiting.latest ? (
+                <Button
+                  to={`/caches/${waiting.latest.id}/place`}
+                  variant="secondary"
+                  fullWidth
+                  className="lg:w-auto lg:shrink-0"
+                >
+                  Place it<span className="sr-only"> {waiting.latest.title}</span>
+                </Button>
+              ) : (
+                <Button to="/my-caches" variant="secondary" fullWidth className="lg:w-auto lg:shrink-0">
+                  See caches to place
+                </Button>
+              )}
+            </div>
           )}
           <FormSection title="What is it?">
             <TextField

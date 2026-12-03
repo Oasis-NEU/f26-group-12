@@ -100,10 +100,12 @@ export function cacheFigures(cache) {
 export function groupMyCaches(caches) {
   const placed = caches.filter(isPlaced)
   return {
-    ready: caches.filter((cache) => !isPlaced(cache)),
+    ready: caches.filter((cache) => !isPlaced(cache) && !cache.archived),
     active: placed.filter((cache) => cache.is_active),
     down: placed.filter((cache) => !cache.is_active && !cache.archived),
-    removed: placed.filter((cache) => !cache.is_active && cache.archived),
+    // Removed from the list: taken-down caches, and ready-to-place ones
+    // that won't be placed.
+    removed: caches.filter((cache) => !cache.is_active && cache.archived),
   }
 }
 

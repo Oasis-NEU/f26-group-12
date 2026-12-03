@@ -129,6 +129,16 @@ test('prepareCacheEdits reports missing name, bad difficulty, and missing pin', 
   assert.deepEqual(Object.keys(errors).sort(), ['difficulty', 'position', 'title'])
 })
 
+test('prepareCacheEdits for a cache not placed yet needs no pin and saves no spot', () => {
+  const { values, errors } = prepareCacheEdits({ ...validForm, position: null }, { placed: false })
+
+  assert.equal(errors, undefined)
+  assert.equal(values.latitude, null)
+  assert.equal(values.longitude, null)
+  // Even if a position were in the form, an unplaced cache's spot stays empty.
+  assert.equal(prepareCacheEdits(validForm, { placed: false }).values.latitude, null)
+})
+
 test('saveCacheEdits saves the details and hints together with update_cache', async () => {
   const { calls, client } = createSupabaseStub([{ data: null, error: null }])
   const { values, hints } = prepareCacheEdits(validForm)

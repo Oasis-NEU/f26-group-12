@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { countUnplacedCaches } from './hideCache.js'
+import { loadWaitingCaches } from './hideCache.js'
 import { supabase } from './supabaseClient.js'
 
 // What the "Hide a cache" page needs to know before showing the form: who
@@ -9,15 +9,17 @@ import { supabase } from './supabaseClient.js'
 // goes through startCache in hideCache.js.
 //
 // userId is undefined while checking, then the user's id, or null when
-// signed out. unplaced is undefined while it's being counted (the page
-// waits for it, so the line doesn't push the form down once someone has
-// started typing), then the count: 0 if it can't be counted, or if that
-// takes more than COUNT_WAIT_MS (the line is a reminder, not a must).
+// signed out. waiting is undefined while it loads (the page waits for it,
+// so the line doesn't push the form down once someone has started
+// typing), then { count, latest } (see loadWaitingCaches): none if they
+// can't be loaded, or if that takes more than COUNT_WAIT_MS (the line is a
+// reminder, not a must).
 const COUNT_WAIT_MS = 1500
+const NONE = { count: 0, latest: null }
 
 export function useHideCache() {
   const [userId, setUserId] = useState(undefined)
-  const [unplaced, setUnplaced] = useState({ userId: null, count: 0 })
+  const [waiting, setWaiting] = useState({ userId: null, value: NONE })
 
   useEffect(() => {
     let active = true
@@ -44,20 +46,20 @@ export function useHideCache() {
     if (!userId) return
     let active = true
     let settled = false
-    const settle = (count) => {
+    const settle = (value) => {
       if (!active || settled) return
       settled = true
-      setUnplaced({ userId, count })
+      setWaiting({ userId, value })
     }
-    const timer = setTimeout(() => settle(0), COUNT_WAIT_MS)
-    countUnplacedCaches(supabase, userId).then(settle)
+    const timer = setTimeout(() => settle(NONE), COUNT_WAIT_MS)
+    loadWaitingCaches(supabase, userId).then(settle)
     return () => {
       active = false
       clearTimeout(timer)
     }
   }, [userId])
 
-  let count = 0
-  if (userId) count = unplaced.userId === userId ? unplaced.count : undefined
-  return { userId, unplaced: count }
+  let value = NONE
+  if (userId) value = waiting.userId === userId ? waiting.value : undefined
+  return { userId, waiting: value }
 }

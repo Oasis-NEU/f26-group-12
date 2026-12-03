@@ -91,20 +91,27 @@ export async function placeCache(supabase, { cacheId, position, locationName, im
   if (error) throw error
 }
 
-// How many of your caches have a slip but aren't on the map yet (not
-// counting ones removed from My caches), for the line at the top of Hide a
-// cache. 0 if it can't be counted: the line is a reminder, not a must.
-export async function countUnplacedCaches(supabase, userId) {
+// Your caches that have a slip but aren't on the map yet (not counting
+// ones removed from My caches), for the line at the top of Hide a cache:
+// { count, latest }, latest being the newest one ({ id, title }) so the line
+// can offer to place it. { count: 0, latest: null } if they can't be
+// loaded: the line is a reminder, not a must.
+export async function loadWaitingCaches(supabase, userId) {
+  const none = { count: 0, latest: null }
   try {
-    const { count, error } = await supabase
+    const { data, count, error } = await supabase
       .from('caches')
-      .select('id', { count: 'exact', head: true })
+      .select('id,title', { count: 'exact' })
       .eq('created_by', userId)
       .is('placed_at', null)
       .eq('archived', false)
-    return error ? 0 : Number(count) || 0
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) return none
+    const latest = data?.[0] ? { id: data[0].id, title: data[0].title } : null
+    return { count: Number(count) || 0, latest }
   } catch {
-    return 0
+    return none
   }
 }
 

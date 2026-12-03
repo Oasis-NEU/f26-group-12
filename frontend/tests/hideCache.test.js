@@ -4,11 +4,11 @@ import {
   CODE_ALPHABET,
   checkPlaceForm,
   checkSlipForm,
-  countUnplacedCaches,
   describeCreateError,
   describePlaceError,
   generateSecretCode,
   loadCacheToPlace,
+  loadWaitingCaches,
   placeCache,
   readDraft,
   readHidden,
@@ -108,23 +108,33 @@ function fakeTable(result, calls) {
     select: (...args) => (calls.push(['select', ...args]), query),
     eq: (...args) => (calls.push(['eq', ...args]), query),
     is: (...args) => (calls.push(['is', ...args]), query),
+    order: (...args) => (calls.push(['order', ...args]), query),
+    limit: (...args) => (calls.push(['limit', ...args]), query),
     maybeSingle: () => (calls.push(['maybeSingle']), Promise.resolve(result)),
     then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
   }
   return { from: (table) => (calls.push(['from', table]), query) }
 }
 
-test('countUnplacedCaches counts your listed caches with no spot, and is 0 on errors', async () => {
+test('loadWaitingCaches counts your listed caches with no spot, with the newest, and is none on errors', async () => {
   const calls = []
-  assert.equal(await countUnplacedCaches(fakeTable({ count: 2, error: null }, calls), 'u1'), 2)
+  const result = { data: [{ id: 'c9', title: 'Husky Hideout', extra: 1 }], count: 2, error: null }
+  assert.deepEqual(await loadWaitingCaches(fakeTable(result, calls), 'u1'), {
+    count: 2,
+    latest: { id: 'c9', title: 'Husky Hideout' },
+  })
   assert.deepEqual(calls, [
     ['from', 'caches'],
-    ['select', 'id', { count: 'exact', head: true }],
+    ['select', 'id,title', { count: 'exact' }],
     ['eq', 'created_by', 'u1'],
     ['is', 'placed_at', null],
     ['eq', 'archived', false],
+    ['order', 'created_at', { ascending: false }],
+    ['limit', 1],
   ])
-  assert.equal(await countUnplacedCaches(fakeTable({ count: null, error: { message: 'no' } }, []), 'u1'), 0)
+  const none = { count: 0, latest: null }
+  assert.deepEqual(await loadWaitingCaches(fakeTable({ data: [], count: 0, error: null }, []), 'u1'), none)
+  assert.deepEqual(await loadWaitingCaches(fakeTable({ data: null, count: null, error: { message: 'no' } }, []), 'u1'), none)
 })
 
 test('loadCacheToPlace never asks for the secret code', async () => {

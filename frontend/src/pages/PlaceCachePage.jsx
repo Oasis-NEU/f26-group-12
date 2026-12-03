@@ -18,7 +18,7 @@ import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { describePhotoError, uploadPhoto } from '../lib/cachePhoto.js'
-import { SAVE_TIMEOUT_MS, checkPlaceForm, describePlaceError } from '../lib/hideCache.js'
+import { SAVE_TIMEOUT_MS, checkPlaceForm, clearHidden, describePlaceError, readHidden } from '../lib/hideCache.js'
 import { supabase } from '../lib/supabaseClient.js'
 import { usePlaceCache } from '../lib/usePlaceCache.js'
 
@@ -236,7 +236,7 @@ function PlaceCacheForm({ cache, place, onPlaced, onSignedOut }) {
           </h1>
           <p className="text-small text-text-secondary lg:text-body">
             Put “<span className="wrap-break-word text-text-primary">{cache.title}</span>” where you want it found, with
-            the slip inside. Then drop the pin right where it is.
+            the slip inside. Then use your current location, and move the pin if you need to.
           </p>
         </div>
         <WhereSection
@@ -248,6 +248,8 @@ function PlaceCacheForm({ cache, place, onPlaced, onSignedOut }) {
           locationName={locationName}
           onLocationName={setLocationName}
           error={problem}
+          // They're standing at the spot, so their location comes first.
+          locateFirst
         />
         <PhotoSection field={photoField} busy={submitting} />
         {/* Desktop: the buttons sit right under the form, with any save
@@ -407,7 +409,13 @@ function PlaceCachePage() {
         key={cache.id}
         cache={cache}
         place={placing.place}
-        onPlaced={() => setPlaced(true)}
+        onPlaced={() => {
+          // Hide a cache keeps "Your slip is ready" for the tab; once this
+          // cache is placed that screen is out of date, so the next visit
+          // there starts a new cache.
+          if (readHidden()?.cacheId === cache.id) clearHidden()
+          setPlaced(true)
+        }}
         onSignedOut={() => setNeedsLogin(true)}
       />
     )

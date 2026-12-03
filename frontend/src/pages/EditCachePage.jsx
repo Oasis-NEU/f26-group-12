@@ -376,6 +376,11 @@ function TakeDownSection({ active, title, onTakeDown, onBringBack, onBack, leave
 //
 // onPrintSlip(): print a new slip for this cache.
 function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
+  // Saved with a slip on Hide a cache but not placed yet: no spot, photo or
+  // take down here (Place your cache adds the spot and the photo), just
+  // what it is, its hints and its code, so a typo can be fixed before the
+  // slip is printed.
+  const placed = cache.placed_at != null
   const navigate = useNavigate()
   const { openLogin } = useLoginDialog()
   const [form, setForm] = useState(() => ({
@@ -383,7 +388,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
     description: cache.description ?? '',
     locationName: cache.location_name ?? '',
     difficulty: cache.difficulty,
-    position: { lat: cache.latitude, lng: cache.longitude },
+    position: placed ? { lat: cache.latitude, lng: cache.longitude } : null,
     // Always show at least one hint field.
     hints: initialHints.length > 0 ? initialHints : [''],
   }))
@@ -486,7 +491,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
     event.preventDefault() // stop the browser's default full-page form submit
     if (saving || saved.current) return
     setSaveError('')
-    const { values, hints, errors } = prepareCacheEdits(form)
+    const { values, hints, errors } = prepareCacheEdits(form, { placed })
     if (errors) {
       setProblems(errors)
       // Move to the first problem, in the order the form shows them.
@@ -580,7 +585,13 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
 
   return (
     <>
-      <form id={FORM_ID} noValidate onSubmit={handleSubmit} onKeyDown={moveToNextField} className="flex flex-col gap-7">
+      <form
+        id={FORM_ID}
+        noValidate
+        onSubmit={handleSubmit}
+        onKeyDown={moveToNextField}
+        className={`flex flex-col gap-7 ${placed ? '' : 'lg:max-w-[40rem]'}`}
+      >
         <div className="flex flex-col gap-3">
           {/* The cache's saved name, with the same pill as on My caches. A
               long name wraps into even lines (text-balance), not one word
@@ -589,9 +600,24 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
             <h1 className="min-w-0 text-balance wrap-break-word text-title text-text-primary lg:text-section">
               Edit {cache.title}
             </h1>
-            <StatusTag active={active} />
+            {placed && <StatusTag active={active} />}
           </div>
-          {active ? (
+          {!placed ? (
+            // Not placed yet: said at the top, with the way to place it
+            // (Secondary: "Save changes" is the page's red button).
+            <div className="flex flex-col gap-3 rounded-lg border border-transparent bg-bg-subtle px-4 py-3 contrast-more:border-border-input lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+              <p className="flex items-start gap-2 text-small text-text-primary lg:text-body">
+                <EyeOff aria-hidden="true" size={18} className="mt-0.5 shrink-0 lg:mt-1" />
+                <span>
+                  This cache isn’t on the map yet, so finders can’t see it. Fix anything here before you print the slip,
+                  then place it at the spot.
+                </span>
+              </p>
+              <Button to={`/caches/${cache.id}/place`} variant="secondary" fullWidth className="lg:w-auto lg:shrink-0">
+                Place it
+              </Button>
+            </div>
+          ) : active ? (
             <p className="text-small text-text-secondary lg:text-body">Changes show up on the map right away.</p>
           ) : (
             // Taken down: said plainly at the top, not just in the section
@@ -609,18 +635,21 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
           )}
         </div>
         {/* Phones: "Where is it?" first. Desktop: the form on the left,
-            "Where is it?" on the right, as on Hide a cache. */}
-        <div className="flex flex-col gap-7 lg:flex-row-reverse lg:items-start lg:gap-12">
-          <div className="flex flex-col gap-7 lg:sticky lg:top-6 lg:w-[22rem] lg:shrink-0 xl:w-[30rem]">
-            <WhereSection
-              startsPlaced
-              position={form.position}
-              onPosition={(value) => update('position', value)}
-              locationName={form.locationName}
-              onLocationName={(value) => update('locationName', value)}
-              error={problems.position}
-            />
-          </div>
+            "Where is it?" on the right. Not placed yet: no "Where is it?",
+            just the form, 640px wide on desktop, like Hide a cache. */}
+        <div className={`flex flex-col gap-7 ${placed ? 'lg:flex-row-reverse lg:items-start lg:gap-12' : ''}`}>
+          {placed && (
+            <div className="flex flex-col gap-7 lg:sticky lg:top-6 lg:w-[22rem] lg:shrink-0 xl:w-[30rem]">
+              <WhereSection
+                startsPlaced
+                position={form.position}
+                onPosition={(value) => update('position', value)}
+                locationName={form.locationName}
+                onLocationName={(value) => update('locationName', value)}
+                error={problems.position}
+              />
+            </div>
+          )}
           <div className="flex min-w-0 flex-1 flex-col gap-7">
             <FormSection title="What is it?">
               <TextField
@@ -642,7 +671,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
                 error={problems.difficulty}
               />
             </FormSection>
-            <PhotoSection field={photoField} busy={saving} savedPath={startPhoto} />
+            {placed && <PhotoSection field={photoField} busy={saving} savedPath={startPhoto} />}
             <HintsSection hints={form.hints} onChange={(value) => update('hints', value)} />
             <LockedCode code={cache.secret_code} onPrint={onPrintSlip} />
             {/* Desktop: the buttons sit right under the form, with any save
@@ -666,20 +695,22 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
                 </div>
               )}
             </div>
-            <TakeDownSection
-              active={active}
-              title={cache.title}
-              onTakeDown={async () => {
-                await edit.takeDown()
-                statusSaved(false)
-              }}
-              onBringBack={async () => {
-                await edit.bringBack()
-                statusSaved(true)
-              }}
-              onBack={(event, state) => askBeforeLeaving(event, 'back', state)}
-              leaveConfirm={leaving?.from === 'back' ? leaveConfirm : null}
-            />
+            {placed && (
+              <TakeDownSection
+                active={active}
+                title={cache.title}
+                onTakeDown={async () => {
+                  await edit.takeDown()
+                  statusSaved(false)
+                }}
+                onBringBack={async () => {
+                  await edit.bringBack()
+                  statusSaved(true)
+                }}
+                onBack={(event, state) => askBeforeLeaving(event, 'back', state)}
+                leaveConfirm={leaving?.from === 'back' ? leaveConfirm : null}
+              />
+            )}
           </div>
         </div>
       </form>
@@ -782,23 +813,6 @@ function EditCachePage() {
         }
       >
         Only the person who hid a cache can edit it.
-      </StateMessage>
-    )
-  } else if (cache.placed_at == null) {
-    // Saved with a slip on Hide a cache, but never placed: it has no spot
-    // to edit yet, and putting it on the map is Place your cache's job.
-    title = 'Not on the map yet'
-    content = (
-      <StateMessage
-        heading="This cache isn’t on the map yet"
-        action={
-          <Button to={`/caches/${cache.id}/place`} fullWidth className="lg:w-fit">
-            Place it
-          </Button>
-        }
-      >
-        “{cache.title}” has a slip but no spot. Place it when you’re standing where you hid it, then come back here to
-        change anything else.
       </StateMessage>
     )
   } else {

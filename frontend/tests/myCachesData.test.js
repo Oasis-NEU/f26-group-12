@@ -125,12 +125,14 @@ test('groupMyCaches splits ready to place, on the map, taken down and removed, k
     { id: 'f', is_active: false, archived: false, placed_at: null },
     { id: 'd', is_active: true, archived: false, placed_at: placed },
     { id: 'e', is_active: false, archived: false, placed_at: placed },
+    { id: 'g', is_active: false, archived: true, placed_at: null },
   ]
   const groups = groupMyCaches(caches)
   assert.deepEqual(groups.ready.map(({ id }) => id), ['f'])
   assert.deepEqual(groups.active.map(({ id }) => id), ['a', 'd'])
   assert.deepEqual(groups.down.map(({ id }) => id), ['c', 'e'])
-  assert.deepEqual(groups.removed.map(({ id }) => id), ['b'])
+  // Removed ones include a ready-to-place cache that won't be placed.
+  assert.deepEqual(groups.removed.map(({ id }) => id), ['b', 'g'])
 })
 
 test('loadMyCaches asks for archived, so removed caches can be grouped', async () => {

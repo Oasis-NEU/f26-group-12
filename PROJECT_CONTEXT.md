@@ -22,7 +22,7 @@ Core:
 - Account menu, and people need a way to log out.
 - Automatic secret codes for every cache before it's saved.
 - Success screen where person hiding the cache has to see code so they can put it on the slip.
-- Hiding a cache takes two steps (2026-12-03), because the printer is at home and the hiding spot isn't. Step 1, Hide a cache (`/caches/new`): name, description, difficulty, hints and the secret code, then "Get your slip" saves it off the map ("Your slip is ready": the code with a copy button, "Print the slip", "I’m at the spot now" and "Start another cache"). Step 2, Place your cache (`/caches/:cacheId/place`): the pin or "Use my current location", the place name and an optional photo, then "Put it on the map" ("Cache hidden!"). In between it waits in My caches under "Ready to place", and Hide a cache says how many are waiting. Edit cache and the cache page send an unplaced cache to "Place it".
+- Hiding a cache takes two steps (2026-12-03), because the printer is at home and the hiding spot isn't. Step 1, Hide a cache (`/caches/new`): name, description, difficulty, hints and the secret code, then "Get your slip" saves it off the map ("Your slip is ready": the code with a copy button, "Print the slip", "I’m at the spot now" and "Start another cache"). Step 2, Place your cache (`/caches/:cacheId/place`): the pin or "Use my current location", the place name and an optional photo, then "Put it on the map" ("Cache hidden!"). In between it waits in My caches under "Ready to place" (with "Place it", "Print slip" and "Remove from list"), and Hide a cache offers to place it ("Place it" for one, "See caches to place" for several). Edit cache can change an unplaced cache's name, description, difficulty and hints (not its spot or photo) and links to "Place it"; the cache page says it isn't on the map yet.
 - Print a slip: the cache's name, its code and one line telling finders what to do (no QR code until the site is deployed)
 - Page not found for unfindable pages
 - My caches page (`/my-caches`): the caches you've hidden in groups: "Ready to place" (a slip but no spot yet, with "Place it" and "Print slip"; only when there are some), "On the map" and "Taken down", each cache with its place, the day it was hidden, how many people found it and its average rating. On the map: "Edit" and "Print slip", which prints the same slip as "Cache hidden!" (the code is loaded from `cache_secrets` only when it's pressed; the list never selects it). Taken down: "Edit" (where it goes back on the map) and "Remove from list", which clears it off the page with an "Undo" (it sets `caches.archived`; nothing is deleted). Removed caches sit behind "Show removed caches", each with "Put back in list".
@@ -293,7 +293,8 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
   and the database keeps it off the map (two CHECKs on `placed_at`), so no
   page can show it to finders by mistake. `create_cache` (one step) still
   works but the site no longer uses it. Unplaced caches show in My caches
-  under "Ready to place" and can't be removed from the list there.
+  under "Ready to place", and one that won't be placed can be removed from
+  the list there (`archived`, like taken-down ones).
 - **"Remove from list" on My caches hides, never deletes** (2026-12-03).
   Old taken-down caches piled up on My caches, but caches are never
   deleted (their finds stay in journals and points), so removing one only

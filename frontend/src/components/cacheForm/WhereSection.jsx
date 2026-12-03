@@ -19,10 +19,22 @@ const ROUGH_ACCURACY_M = 30
 // only sets the pin (saved as the cache's spot), and says how accurate it
 // is, warning when it's rough. Then the location name.
 //
+// locateFirst: "Use my current location" comes before the map (Place your
+// cache, where the hider is standing at the spot, so their location is the
+// quickest way to set the pin and the map is for nudging it).
+//
 // startsPlaced: the pin starts at a spot that's already saved (Edit cache),
 // so until they move it, the words talk about the saved spot rather than
 // "your location". Hide a cache leaves it out.
-function WhereSection({ position, onPosition, locationName, onLocationName, error, startsPlaced = false }) {
+function WhereSection({
+  position,
+  onPosition,
+  locationName,
+  onLocationName,
+  error,
+  startsPlaced = false,
+  locateFirst = false,
+}) {
   const [locating, setLocating] = useState('idle')
   // How accurate the last location was, in metres (not saved anywhere).
   const [accuracy, setAccuracy] = useState(null)
@@ -83,8 +95,8 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
     frameHelp = 'Use your location again to move it.'
   }
 
-  return (
-    <FormSection title="Where is it?">
+  const map = (
+    <>
       {!mapFailed ? (
         <LocationPicker
           key={mapAttempt}
@@ -118,23 +130,32 @@ function WhereSection({ position, onPosition, locationName, onLocationName, erro
           </p>
         </div>
       )}
-      <div className="flex flex-col gap-2">
-        <Button
-          id={LOCATION_BUTTON_ID}
-          variant="secondary"
-          fullWidth
-          onClick={useMyLocation}
-          aria-disabled={locating === 'locating' || undefined}
-          aria-describedby={messageId}
-          className="gap-2 aria-disabled:cursor-wait lg:w-fit"
-        >
-          <LocateFixed aria-hidden="true" size={18} />
-          {position && !atSavedSpot ? 'Use my current location again' : 'Use my current location'}
-        </Button>
-        <div aria-live="polite">
-          <FieldMessage id={messageId} error={error} help={help} />
-        </div>
+    </>
+  )
+  const locate = (
+    <div className="flex flex-col gap-2">
+      <Button
+        id={LOCATION_BUTTON_ID}
+        variant="secondary"
+        fullWidth
+        onClick={useMyLocation}
+        aria-disabled={locating === 'locating' || undefined}
+        aria-describedby={messageId}
+        className="gap-2 aria-disabled:cursor-wait lg:w-fit"
+      >
+        <LocateFixed aria-hidden="true" size={18} />
+        {position && !atSavedSpot ? 'Use my current location again' : 'Use my current location'}
+      </Button>
+      <div aria-live="polite">
+        <FieldMessage id={messageId} error={error} help={help} />
       </div>
+    </div>
+  )
+
+  return (
+    <FormSection title="Where is it?">
+      {locateFirst ? locate : map}
+      {locateFirst ? map : locate}
       <TextField
         label="Location name (optional)"
         placeholder="e.g. near Snell Library"
