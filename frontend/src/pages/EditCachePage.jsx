@@ -784,6 +784,23 @@ function EditCachePage() {
         Only the person who hid a cache can edit it.
       </StateMessage>
     )
+  } else if (cache.placed_at == null) {
+    // Saved with a slip on Hide a cache, but never placed: it has no spot
+    // to edit yet, and putting it on the map is Place your cache's job.
+    title = 'Not on the map yet'
+    content = (
+      <StateMessage
+        heading="This cache isn’t on the map yet"
+        action={
+          <Button to={`/caches/${cache.id}/place`} fullWidth className="lg:w-fit">
+            Place it
+          </Button>
+        }
+      >
+        “{cache.title}” has a slip but no spot. Place it when you’re standing where you hid it, then come back here to
+        change anything else.
+      </StateMessage>
+    )
   } else {
     title = `Edit ${cache.title}`
     content = (

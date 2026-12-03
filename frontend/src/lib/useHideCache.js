@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
+import { countUnplacedCaches } from './hideCache.js'
 import { supabase } from './supabaseClient.js'
 
 // What the "Hide a cache" page needs to know before showing the form: who
-// is signed in. (Hiding a cache needs an account, so signed-out visitors
-// get the login dialog over the page.) Saving goes through createCache in
-// hideCache.js.
+// is signed in (hiding a cache needs an account, so signed-out visitors get
+// the login dialog over the page), and how many of their caches have a
+// slip but aren't placed yet (for the line pointing to My caches). Saving
+// goes through startCache in hideCache.js.
 //
 // userId is undefined while checking, then the user's id, or null when
-// signed out.
+// signed out. unplaced is 0 until it's counted (and if it can't be).
 export function useHideCache() {
   const [userId, setUserId] = useState(undefined)
+  const [unplaced, setUnplaced] = useState({ userId: null, count: 0 })
 
   useEffect(() => {
     let active = true
@@ -32,5 +35,16 @@ export function useHideCache() {
     }
   }, [])
 
-  return { userId }
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    countUnplacedCaches(supabase, userId).then((count) => {
+      if (active) setUnplaced({ userId, count })
+    })
+    return () => {
+      active = false
+    }
+  }, [userId])
+
+  return { userId, unplaced: unplaced.userId === userId ? unplaced.count : 0 }
 }

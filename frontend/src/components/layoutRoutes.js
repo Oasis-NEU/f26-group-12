@@ -9,3 +9,7 @@ export function isCacheEditPath(pathname) {
 export function isLogFindPath(pathname) {
   return /^\/caches\/[^/]+\/log$/.test(pathname)
 }
+
+export function isCachePlacePath(pathname) {
+  return /^\/caches\/[^/]+\/place$/.test(pathname)
+}

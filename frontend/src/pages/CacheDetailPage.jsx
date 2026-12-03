@@ -141,7 +141,7 @@ function CacheDetails({ cacheId, detail }) {
                   someone out looking for it. It waits for the sign-in check (a
                   moment), so the hider doesn't see the general wording flash first. */}
               {!cache.is_active && !detail.findChecking && (
-                <TakenDownNotice cacheId={cacheId} isHider={detail.isHider} />
+                <TakenDownNotice cacheId={cacheId} isHider={detail.isHider} placed={cache.placed_at != null} />
               )}
               {/* A taken-down cache has no rating to show (finders can't log it). */}
               <MetaRow

@@ -5,6 +5,7 @@ import AddCachePage from './pages/AddCachePage.jsx'
 import CacheDetailPage from './pages/CacheDetailPage.jsx'
 import DevComponentsPage from './pages/DevComponentsPage.jsx'
 import EditCachePage from './pages/EditCachePage.jsx'
+import PlaceCachePage from './pages/PlaceCachePage.jsx'
 import JournalPage from './pages/JournalPage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import LeaderboardPage from './pages/LeaderboardPage.jsx'
@@ -35,6 +36,7 @@ function App() {
           <Route path="/caches/:cacheId" element={<CacheDetailPage />} />
           <Route path="/caches/:cacheId/log" element={<LogFindPage />} />
           <Route path="/caches/:cacheId/edit" element={<EditCachePage />} />
+          <Route path="/caches/:cacheId/place" element={<PlaceCachePage />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />

@@ -69,3 +69,11 @@ test('cache edit shell matches only cache edit routes', async () => {
   assert.equal(isCacheEditPath('/caches/cache-123/log'), false)
   assert.equal(isCacheEditPath('/caches/new'), false)
 })
+
+test('isCachePlacePath matches only a cache’s place page', async () => {
+  const { isCachePlacePath } = await import('../src/components/layoutRoutes.js')
+  assert.equal(isCachePlacePath('/caches/cache-123/place'), true)
+  assert.equal(isCachePlacePath('/caches/cache-123'), false)
+  assert.equal(isCachePlacePath('/caches/cache-123/edit'), false)
+  assert.equal(isCachePlacePath('/caches/new/place/x'), false)
+})

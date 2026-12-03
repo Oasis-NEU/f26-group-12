@@ -4,8 +4,10 @@ import { MAX_HINTS } from '../lib/hideCache.js'
 // can be tested without React. useEditCache (src/lib) decides when to run
 // them.
 
+// placed_at: null while the cache has a slip but no spot yet (Edit cache
+// sends those to Place your cache instead).
 const EDIT_CACHE_COLUMNS =
-  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,created_by'
+  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,placed_at,created_by'
 
 export async function loadCacheForEdit(supabase, cacheId) {
   const { data: cache, error } = await supabase

@@ -1,8 +1,13 @@
-// Hiding a cache: making its secret code, checking the form, and saving it
-// with the create_cache database function, which stores the cache, its
-// hints and its code together (supabase/changes/2026-11-15_secret-codes-
-// and-policies.sql). Each function takes what it needs as arguments, so
-// tests can pass in fakes.
+// Hiding a cache, in two steps (supabase/changes/2026-12-03_split-hide-
+// cache.sql):
+//   1. "Get your slip" (Hide a cache, at home): making its secret code,
+//      checking the form, and saving the details, hints and code with the
+//      start_cache database function. The cache is saved off the map, with
+//      no spot yet, so the slip can be printed.
+//   2. "Place it" (Place your cache, at the spot): place_cache gives it its
+//      spot, place name and photo, and puts it on the map.
+// Each function takes what it needs as arguments, so tests can pass in
+// fakes.
 //
 // The code is shown only to the person hiding the cache (here, before and
 // right after saving). Nothing on this page reads codes from the database.
@@ -38,30 +43,29 @@ export function generateSecretCode(getRandom = (array) => crypto.getRandomValues
   return Array.from(values, (value) => CODE_ALPHABET[value % CODE_ALPHABET.length]).join('')
 }
 
-// Checks the form. Returns { field: message } for every problem (empty
-// when it's ready to save). Fields: title, position, difficulty.
-export function checkCacheForm({ title, position, difficulty }) {
+// Checks step 1's form. Returns { field: message } for every problem
+// (empty when it's ready to save). Fields: title, difficulty.
+export function checkSlipForm({ title, difficulty }) {
   const problems = {}
   if (!title.trim()) problems.title = 'Give your cache a name.'
-  if (!position) problems.position = 'Place the pin on the map, or use your current location.'
   if (!difficulty) problems.difficulty = 'Pick a difficulty.'
   return problems
 }
 
-// Saves the cache. Returns { cacheId, secretCode }. values.image is a
-// photo's path (from uploadPhoto in cachePhoto.js), or null. signal
-// (from an AbortController) lets the page stop waiting after
-// SAVE_TIMEOUT_MS.
-export async function createCache(supabase, values, signal) {
-  const { title, description, locationName, position, difficulty, hints, secretCode, image = null } = values
-  let request = supabase.rpc('create_cache', {
+// Checks step 2's form: it needs a spot. Returns { position } or {}.
+export function checkPlaceForm({ position }) {
+  return position ? {} : { position: 'Place the pin on the map, or use your current location.' }
+}
+
+// Step 1: saves the cache's details, hints and code, off the map. Returns
+// { cacheId, secretCode }. signal (from an AbortController) lets the page
+// stop waiting after SAVE_TIMEOUT_MS.
+export async function startCache(supabase, values, signal) {
+  const { title, description, difficulty, hints, secretCode } = values
+  let request = supabase.rpc('start_cache', {
     p_title: title.trim(),
-    p_latitude: position.lat,
-    p_longitude: position.lng,
     p_difficulty: difficulty,
     p_description: description.trim() || null,
-    p_location_name: locationName.trim() || null,
-    p_image: image,
     p_hints: hints.map((hint) => hint.trim()).filter(Boolean),
     p_secret_code: secretCode,
   })
@@ -71,7 +75,55 @@ export async function createCache(supabase, values, signal) {
   return { cacheId: data.cache_id, secretCode: data.secret_code }
 }
 
-// What a create_cache error means for the page: signed-out, limit (10 new
+// Step 2: gives the cache its spot (and place name, and photo: a path from
+// uploadPhoto in cachePhoto.js, or null to keep none) and puts it on the
+// map.
+export async function placeCache(supabase, { cacheId, position, locationName, image = null }, signal) {
+  let request = supabase.rpc('place_cache', {
+    p_cache_id: cacheId,
+    p_latitude: position.lat,
+    p_longitude: position.lng,
+    p_location_name: locationName.trim() || null,
+    p_image: image,
+  })
+  if (signal && request.abortSignal) request = request.abortSignal(signal)
+  const { error } = await request
+  if (error) throw error
+}
+
+// How many of your caches have a slip but aren't on the map yet (not
+// counting ones removed from My caches), for the line at the top of Hide a
+// cache. 0 if it can't be counted: the line is a reminder, not a must.
+export async function countUnplacedCaches(supabase, userId) {
+  try {
+    const { count, error } = await supabase
+      .from('caches')
+      .select('id', { count: 'exact', head: true })
+      .eq('created_by', userId)
+      .is('placed_at', null)
+      .eq('archived', false)
+    return error ? 0 : Number(count) || 0
+  } catch {
+    return 0
+  }
+}
+
+// What a place_cache error means: the shared kinds (signed out, timeout,
+// network, other), plus 'placed' when the database placed nothing (it's
+// already on the map, from another tab, or isn't yours).
+export function describePlaceError(error) {
+  if (/nothing was placed/i.test(String(error?.message ?? ''))) {
+    return { kind: 'placed', message: 'This cache is already on the map. Reload the page to see it.' }
+  }
+  const described = describeCreateError(error)
+  if (described.kind === 'signed-out') return { ...described, message: 'Your login ran out. Log in again to place this cache.' }
+  if (described.kind === 'timeout') {
+    return { ...described, message: 'That’s taking a while. If your signal dropped, check My caches before trying again.' }
+  }
+  return described
+}
+
+// What a start_cache (or create_cache) error means for the page: signed-out, limit (10 new
 // caches a day per person), timeout, network or other (each with the
 // message to show).
 export function describeCreateError(error) {
@@ -112,17 +164,11 @@ export function readDraft() {
     const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? 'null')
     if (!draft || typeof draft !== 'object') return null
     const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '')
-    const position =
-      Number.isFinite(draft.position?.lat) && Number.isFinite(draft.position?.lng)
-        ? { lat: draft.position.lat, lng: draft.position.lng }
-        : null
     const code = typeof draft.secretCode === 'string' ? draft.secretCode : ''
     const validCode = code.length === CODE_LENGTH && [...code].every((char) => CODE_ALPHABET.includes(char))
     return {
       title: text(draft.title, TITLE_MAX_LENGTH),
       description: text(draft.description, DESCRIPTION_MAX_LENGTH),
-      locationName: text(draft.locationName, LOCATION_MAX_LENGTH),
-      position,
       difficulty: Number.isInteger(draft.difficulty) && draft.difficulty >= 1 && draft.difficulty <= 5 ? draft.difficulty : null,
       hints: Array.isArray(draft.hints)
         ? draft.hints.slice(0, MAX_HINTS).map((hint) => text(hint, HINT_MAX_LENGTH))
@@ -141,10 +187,10 @@ export function clearDraft() {
   }
 }
 
-// The cache that was just hidden ({ cacheId, secretCode, title }), kept for
-// this tab, so "Cache hidden!" (and its code) comes back after a reload or
-// if the phone drops the tab while the hider copies the code. Cleared by
-// "Hide another cache".
+// The cache whose slip was just made ({ cacheId, secretCode, title }), kept
+// for this tab, so "Your slip is ready" (and its code) comes back after a
+// reload or if the phone drops the tab while the hider copies the code.
+// Cleared when they move on.
 const HIDDEN_KEY = 'huskycache:hide-cache-done'
 export function saveHidden(hidden) {
   try {
@@ -173,4 +219,15 @@ export function clearHidden() {
   } catch {
     // Storage blocked: nothing to clear.
   }
+}
+
+// The cache to place on Place your cache: what the page shows about it
+// (never its secret code), and enough to tell whose it is and whether it's
+// placed already. null if there's no such cache, or the database hides it
+// (someone else's that isn't on the map).
+const CACHE_TO_PLACE_COLUMNS = 'id,title,difficulty,location_name,image,placed_at,created_by'
+export async function loadCacheToPlace(supabase, cacheId) {
+  const { data, error } = await supabase.from('caches').select(CACHE_TO_PLACE_COLUMNS).eq('id', cacheId).maybeSingle()
+  if (error) throw error
+  return data ?? null
 }

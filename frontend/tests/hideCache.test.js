@@ -2,14 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   CODE_ALPHABET,
-  checkCacheForm,
-  createCache,
+  checkPlaceForm,
+  checkSlipForm,
+  countUnplacedCaches,
   describeCreateError,
+  describePlaceError,
   generateSecretCode,
+  loadCacheToPlace,
+  placeCache,
   readDraft,
   readHidden,
   saveDraft,
   saveHidden,
+  startCache,
 } from '../src/lib/hideCache.js'
 
 test('secret codes are 6 characters from the slip alphabet', () => {
@@ -24,16 +29,19 @@ test('secret codes are 6 characters from the slip alphabet', () => {
   assert.equal(generateSecretCode((array) => array.fill(30)), '999999')
 })
 
-test('the form needs a name, a spot and a difficulty', () => {
-  assert.deepEqual(checkCacheForm({ title: ' ', position: null, difficulty: null }), {
+test('step 1 needs a name and a difficulty; step 2 needs a spot', () => {
+  assert.deepEqual(checkSlipForm({ title: ' ', difficulty: null }), {
     title: 'Give your cache a name.',
-    position: 'Place the pin on the map, or use your current location.',
     difficulty: 'Pick a difficulty.',
   })
-  assert.deepEqual(checkCacheForm({ title: 'Fens fox', position: { lat: 1, lng: 2 }, difficulty: 3 }), {})
+  assert.deepEqual(checkSlipForm({ title: 'Fens fox', difficulty: 3 }), {})
+  assert.deepEqual(checkPlaceForm({ position: null }), {
+    position: 'Place the pin on the map, or use your current location.',
+  })
+  assert.deepEqual(checkPlaceForm({ position: { lat: 1, lng: 2 } }), {})
 })
 
-test('createCache sends tidy values and returns the id and code', async () => {
+test('startCache sends tidy values (no spot) and returns the id and code', async () => {
   const calls = []
   const fake = {
     rpc: async (name, args) => {
@@ -41,11 +49,9 @@ test('createCache sends tidy values and returns the id and code', async () => {
       return { data: { cache_id: 'c1', secret_code: 'K7MQ2X' }, error: null }
     },
   }
-  const saved = await createCache(fake, {
+  const saved = await startCache(fake, {
     title: ' Fens fox ',
     description: '  ',
-    locationName: 'Back Bay Fens',
-    position: { lat: 42.34, lng: -71.09 },
     difficulty: 3,
     hints: ['Under the bridge', '  ', 'Look up'],
     secretCode: 'K7MQ2X',
@@ -53,15 +59,11 @@ test('createCache sends tidy values and returns the id and code', async () => {
   assert.deepEqual(saved, { cacheId: 'c1', secretCode: 'K7MQ2X' })
   assert.deepEqual(calls, [
     [
-      'create_cache',
+      'start_cache',
       {
         p_title: 'Fens fox',
-        p_latitude: 42.34,
-        p_longitude: -71.09,
         p_difficulty: 3,
         p_description: null,
-        p_location_name: 'Back Bay Fens',
-        p_image: null,
         p_hints: ['Under the bridge', 'Look up'],
         p_secret_code: 'K7MQ2X',
       },
@@ -69,26 +71,71 @@ test('createCache sends tidy values and returns the id and code', async () => {
   ])
 })
 
-test('createCache sends a checked photo’s path', async () => {
+test('placeCache sends the spot, a tidy place name and the photo', async () => {
   const calls = []
   const fake = {
     rpc: async (name, args) => {
-      calls.push(args)
-      return { data: { cache_id: 'c1', secret_code: 'K7MQ2X' }, error: null }
+      calls.push([name, args])
+      return { data: null, error: null }
     },
   }
   const path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg'
-  await createCache(fake, {
-    title: 'Fens fox',
-    description: '',
-    locationName: '',
-    position: { lat: 42.34, lng: -71.09 },
-    difficulty: 3,
-    hints: [],
-    secretCode: 'K7MQ2X',
-    image: path,
-  })
-  assert.equal(calls[0].p_image, path)
+  await placeCache(fake, { cacheId: 'c1', position: { lat: 42.34, lng: -71.09 }, locationName: '  ', image: path })
+  await placeCache(fake, { cacheId: 'c1', position: { lat: 42.34, lng: -71.09 }, locationName: ' Back Bay Fens ' })
+  assert.deepEqual(calls, [
+    ['place_cache', { p_cache_id: 'c1', p_latitude: 42.34, p_longitude: -71.09, p_location_name: null, p_image: path }],
+    [
+      'place_cache',
+      { p_cache_id: 'c1', p_latitude: 42.34, p_longitude: -71.09, p_location_name: 'Back Bay Fens', p_image: null },
+    ],
+  ])
+  const failing = { rpc: async () => ({ data: null, error: { message: 'Nothing was placed.' } }) }
+  await assert.rejects(placeCache(failing, { cacheId: 'c1', position: { lat: 1, lng: 2 }, locationName: '' }))
+})
+
+test('place_cache errors become what the page shows', () => {
+  assert.equal(describePlaceError({ message: 'Nothing was placed.' }).kind, 'placed')
+  const signedOut = describePlaceError({ message: 'You need to be logged in to place a cache.' })
+  assert.equal(signedOut.kind, 'signed-out')
+  assert.match(signedOut.message, /place this cache/)
+  assert.equal(describePlaceError(Object.assign(new Error('aborted'), { name: 'AbortError' })).kind, 'timeout')
+  assert.equal(describePlaceError(new TypeError('Failed to fetch')).kind, 'network')
+})
+
+// A stand-in for supabase.from(...): records each call and answers with result.
+function fakeTable(result, calls) {
+  const query = {
+    select: (...args) => (calls.push(['select', ...args]), query),
+    eq: (...args) => (calls.push(['eq', ...args]), query),
+    is: (...args) => (calls.push(['is', ...args]), query),
+    maybeSingle: () => (calls.push(['maybeSingle']), Promise.resolve(result)),
+    then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
+  }
+  return { from: (table) => (calls.push(['from', table]), query) }
+}
+
+test('countUnplacedCaches counts your listed caches with no spot, and is 0 on errors', async () => {
+  const calls = []
+  assert.equal(await countUnplacedCaches(fakeTable({ count: 2, error: null }, calls), 'u1'), 2)
+  assert.deepEqual(calls, [
+    ['from', 'caches'],
+    ['select', 'id', { count: 'exact', head: true }],
+    ['eq', 'created_by', 'u1'],
+    ['is', 'placed_at', null],
+    ['eq', 'archived', false],
+  ])
+  assert.equal(await countUnplacedCaches(fakeTable({ count: null, error: { message: 'no' } }, []), 'u1'), 0)
+})
+
+test('loadCacheToPlace never asks for the secret code', async () => {
+  const calls = []
+  const cache = { id: 'c1', title: 'Fens fox', placed_at: null, created_by: 'u1' }
+  assert.deepEqual(await loadCacheToPlace(fakeTable({ data: cache, error: null }, calls), 'c1'), cache)
+  const columns = calls.find(([name]) => name === 'select')[1]
+  assert.doesNotMatch(columns, /secret/)
+  assert.match(columns, /placed_at/)
+  assert.equal(await loadCacheToPlace(fakeTable({ data: null, error: null }, []), 'nope'), null)
+  await assert.rejects(loadCacheToPlace(fakeTable({ data: null, error: { message: 'down' } }, []), 'c1'))
 })
 
 test('create_cache errors become what the page shows', () => {
@@ -117,14 +164,15 @@ test('a saved draft comes back cleaned up', () => {
   })
   const draft = readDraft()
   assert.equal(draft.title, 'Fens fox')
-  assert.deepEqual(draft.position, { lat: 42.3, lng: -71.1 })
+  // The spot is step 2's, so a draft never keeps one.
+  assert.equal(draft.position, undefined)
   assert.equal(draft.difficulty, null)
   assert.deepEqual(draft.hints, ['a', 'b', 'c'])
   assert.equal(draft.secretCode, null)
   delete globalThis.window
 })
 
-test('"Cache hidden!" comes back for the tab, and a broken one is ignored', () => {
+test('"Your slip is ready" comes back for the tab, and a broken one is ignored', () => {
   const store = new Map()
   globalThis.window = {
     sessionStorage: {
