@@ -1,5 +1,5 @@
 import { Check, ChevronRight, UserRound } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { getInitials } from '../components/accountData.js'
 import Button from '../components/Button.jsx'
@@ -22,8 +22,9 @@ import { useProfile } from '../lib/useProfile.js'
 //   points         -> Leaderboard (with your place on it)
 //   caches found   -> Journal
 //   caches hidden  -> My caches
-// so the page doesn't repeat those pages, it points at them. "Log out" is
-// last. Signed-out visitors get the login dialog over the page, and the
+// so the page doesn't repeat those pages, it points at them. Under them,
+// your last find (its cache's name links to it). With no finds yet, a card
+// offers "Find a cache" (the map). "Log out" is last. Signed-out visitors get the login dialog over the page, and the
 // profile appears once they've logged in. The data comes from useProfile
 // (src/lib).
 //
@@ -32,7 +33,8 @@ import { useProfile } from '../lib/useProfile.js'
 // Taken names and other problems show under the field; once saved, the
 // new name is the heading and "Username saved." shows under it.
 //
-// Phones (the base styles): everything stacks; "Log out" is full width.
+// Phones (the base styles): everything stacks; "Log out" and "Find a
+// cache" are full width, "Edit username" hugs its words.
 // Desktop (lg:): a centred 768px column, like My caches.
 
 const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-more:border-border-input'
@@ -62,6 +64,19 @@ function Notice({ children, role = 'status' }) {
   )
 }
 
+// The username with places to break after "_", "." and "-", so a long
+// name like "the_real_husky_hunter" wraps between its words on a narrow
+// phone instead of mid-word (it still breaks anywhere if a part won't fit).
+function BreakableName({ name }) {
+  const parts = name.split(/(?<=[_.-])/)
+  return parts.map((part, index) => (
+    <span key={index}>
+      {part}
+      {index < parts.length - 1 && <wbr />}
+    </span>
+  ))
+}
+
 // Your initials, as in the header's account button, at 64px. A stand-in
 // name gets a plain person icon instead ("US" from "user_…" would read as
 // a word).
@@ -88,7 +103,6 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
   // in the live region each time).
   const [tries, setTries] = useState(0)
   const inputRef = useRef(null)
-  const fieldId = useId()
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -134,13 +148,14 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
     >
       <TextField
         ref={inputRef}
-        id={fieldId}
         label="Username"
         value={value}
         onChange={(event) => {
           setValue(event.target.value)
           setError('')
         }}
+        // A little past the limit, so a pasted long name shows the length
+        // message instead of being cut off without a word.
         maxLength={USERNAME_MAX_LENGTH + 10}
         // Locked while it saves, so what's saved is what's shown.
         readOnly={saving}
@@ -191,7 +206,7 @@ function LastFind({ find }) {
       Your last find was{' '}
       <Link
         to={`/caches/${cache.id}`}
-        className={`rounded-sm font-bold text-text-primary underline underline-offset-2 ${FOCUS_RING}`}
+        className={`-my-1 rounded-sm py-1 font-bold text-text-primary underline underline-offset-4 ${FOCUS_RING}`}
       >
         {cache.title}
       </Link>
@@ -207,10 +222,11 @@ function StatRow({ to, value, label, detail, destination }) {
     <li className="first:*:rounded-t-[calc(var(--radius-2xl)-1px)] last:*:rounded-b-[calc(var(--radius-2xl)-1px)]">
       <Link
         to={to}
-        // The ring is drawn inside the row (the card's edge would hide one
-        // drawn outside), and the first and last rows round their corners
-        // to the card's, so the hover fill and the ring follow it.
-        className={`group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6 ${FOCUS_RING} focus-visible:ring-inset focus-visible:ring-offset-0`}
+        // The focus ring (the shared blue 2px) is drawn inside the row,
+        // with no gap, since the card's edge would hide one drawn outside;
+        // the first and last rows round their corners to the card's, so
+        // the hover fill and the ring follow it.
+        className="group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6"
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex flex-wrap items-baseline gap-x-2">
@@ -321,7 +337,9 @@ function ProfilePage() {
           <div className="flex items-center gap-4">
             <Avatar username={profile.username} placeholder={placeholder} />
             <div className="flex min-w-0 flex-col">
-              <h1 className="wrap-anywhere text-title text-text-primary lg:text-display">{profile.username}</h1>
+              <h1 className="wrap-anywhere text-title text-text-primary lg:text-display">
+                <BreakableName name={profile.username} />
+              </h1>
               {me.user.email && <p className="wrap-anywhere text-small text-text-secondary">{me.user.email}</p>}
               {joined && <p className="text-small text-text-secondary">{joined}</p>}
             </div>
