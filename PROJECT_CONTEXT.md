@@ -32,14 +32,24 @@ Core:
 - Distances on the map (2026-12-02): with an address picked (`?near=`), or after "Show my location", every cache's list card, the desktop popup and the phone card say how far it is ("350 m · 4 min walk"), measured from the address if there is one, or else from the person. With only the person's position, the list is nearest to them first ("Nearest to you first"), with "Show newest first" to go back. The position stays in the browser (see decisions).
 - Score and leaderboard: each find earns its cache's difficulty at the moment it's logged, stored on the find (`finds.points`); your points are those added up. The account menu, the Journal, "Find logged!" and the leaderboard all add up the same column, so they agree, and a hider changing the difficulty later doesn't change anyone's points. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
-Next:
-- "Found" tab in the UI separating caches you've found from ones you haven't
-- Log in with Google, plus the “Choose a username”
-- Map filters (All / To find / My finds): this replaces the “Found” tab already listed under Next.
+Next (as of 2026-12-02), in order. Each is its own `feature/` branch:
+1. **Cache photos** (`feature/cache-photos`): an optional photo on Hide a cache and Edit cache, resized in the browser and re-encoded so the photo's location data (EXIF GPS) isn't stored; small thumbnails for cards; photos limited to our own Supabase Storage bucket (store the storage path, not a link). Needs the bucket set up in the dashboard first. Until then, `create_cache` refuses photos and hiders can't set `caches.image`.
+2. **Profile page:** your username, points, finds and caches hidden, with Edit username and Log out. Check Figma for a sketch first.
+3. **Split Hide a cache in two:** "Get your slip" at home (reserves the code, prints the slip), then "Place it" at the spot (pin and save). The cache only goes on the map once it's placed. Needs a database change, and touches the same form as cache photos, so it comes after.
+4. **"Find logged!" points redesign:** ask what isn't working about the points card first, then mock up 2 or 3 versions.
+
+Site quality (last, one or two branches):
+- About us and Contact pages, linked from the landing footer (needs a contact email or form decided).
+- The page title (still "f26-group-12"), a meta description and link previews (Open Graph tags).
+- Splitting the code by page (one large bundle slows the landing page's first load).
+- `role="list"` on styled lists (Safari stops announcing them as lists), "Forgot password?" and "Log in instead" as quiet buttons (the Links Go Places Rule), and `scrollbar-gutter: stable` site-wide.
+- Edit cache keeping typed changes if the login runs out mid-edit; long place names running under the heart on cards without a photo; the List button's corner peeking past the phone search box on tablets.
+- Turning on the `no-undef` lint rule, which would have caught a crash on the login code screen.
 
 Nice-to-have:
+- Log in with Google, plus "Choose a username"
 - AI-generated hints from images
-- Google Maps routes through multiple caches (toggle to hide found caches, or search within a radius)
+- Walking routes through several caches (toggle to hide found caches, or search within a radius)
 - Location check as a second layer when logging finds
 - Warning when someone adds a cache within ~10 m of an existing one
 - Messaging between geocachers (about finds or hints)
@@ -327,8 +337,17 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 | `messages` | nobody yet (locked) | nobody yet |
 
 Still to do:
-- Run `supabase/changes/2026-12-02_data-fixes.sql` right after the data-fixes pull request is merged.
 - Messages policies, once messaging is built.
+- Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
+
+Before Demo Day (Supabase dashboard and hosting):
+- Authentication → Email Templates → Magic Link: include `{{ .Token }}`, so "Email me a code instead" sends a code (otherwise it sends a link).
+- Custom SMTP: the built-in email only reaches team members and is heavily rate-limited.
+- Redirect URLs: a wildcard such as `http://localhost:5173/**`, plus the live site's address once it's deployed.
+- Deploy the site (e.g. Vercel or Netlify): add the two `VITE_` variables in the host's dashboard, and a rewrite so every path serves `index.html` (otherwise reloading `/map` gives the host's 404).
+- Take down the test caches from `supabase/seed.sql`. Their codes are public in this repo, and they have no hider, so it takes SQL: `update public.caches set is_active = false where id::text like '00000000-0000-0000-0000-00000000000%';`. Tidy up other test data like "Test Cache" too.
+- Ask Northeastern about hiding containers on campus.
+- Done 2026-12-02: email code length 6, minimum password length 8, `2026-12-02_data-fixes.sql` run. Leaked-password protection needs the Pro plan.
 
 ## Timeline (subject to change)
 

@@ -2,12 +2,9 @@
 -- guessing codes, a daily limit on hiding caches, text length limits, and
 -- saving Edit cache in one go.
 --
--- NOT APPLIED YET. Run ONCE, right after the feature/data-fixes pull request
--- is merged (the new site code expects it, and the old site code doesn't
--- understand the new log_find): Supabase dashboard -> SQL Editor -> New
--- query -> paste this whole file -> Run. It runs as one transaction, so if
--- anything fails, nothing changes. When it's done, change the line above to
--- "ALREADY APPLIED to the live database on <date>. Don't run it again."
+-- ALREADY APPLIED to the live database on 2026-12-02 (right after PR #27
+-- was merged). Don't run it again: it would fail at the first step
+-- (finds.points already exists) and change nothing.
 --
 -- What this does, in plain language:
 --
