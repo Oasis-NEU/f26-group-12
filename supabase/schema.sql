@@ -28,6 +28,10 @@ CREATE TABLE public.caches (
   image text,
   is_active boolean NOT NULL DEFAULT true,
   created_by uuid DEFAULT auth.uid(),
+  -- Removed from its hider's My caches list (taken-down caches only: the
+  -- caches_keep_active_listed trigger below sets it back to false whenever
+  -- is_active is true). From 2026-12-03_my-caches-remove-from-list.sql.
+  archived boolean NOT NULL DEFAULT false,
   CONSTRAINT caches_pkey PRIMARY KEY (id),
   CONSTRAINT difficulty_range CHECK (difficulty >= 1 AND difficulty <= 5),
   -- Length and coordinate limits, from 2026-12-02_data-fixes.sql (added NOT
@@ -193,6 +197,14 @@ CREATE TRIGGER on_auth_user_created
 -- authenticated only. Current version (with the photo):
 -- supabase/changes/2026-12-03_cache-photos.sql.
 --
+-- Full code: supabase/changes/2026-12-03_my-caches-remove-from-list.sql
+-- public.keep_active_caches_listed() RETURNS trigger, run by
+--   CREATE TRIGGER caches_keep_active_listed BEFORE INSERT OR UPDATE OF
+--   is_active, archived ON public.caches FOR EACH ROW
+-- Sets archived back to false whenever a cache is on the map, so only
+-- taken-down caches can be removed from My caches. Execute revoked from
+-- PUBLIC, anon and authenticated.
+--
 -- Full code: supabase/changes/2026-12-03_cache-photos-no-check.sql
 -- public.check_cache_image() RETURNS trigger, run by
 --   CREATE TRIGGER caches_image_check BEFORE INSERT OR UPDATE OF image
@@ -260,6 +272,8 @@ GRANT SELECT ON public.caches TO anon, authenticated;
 -- now (image_path and caches_image_check), never a link.
 GRANT UPDATE (title, description, latitude, longitude, location_name, difficulty, image, is_active)
   ON public.caches TO authenticated;
+-- "Remove from list" on My caches (2026-12-03_my-caches-remove-from-list.sql).
+GRANT UPDATE (archived) ON public.caches TO authenticated;
 
 CREATE POLICY "Anyone can see active caches"
   ON public.caches FOR SELECT TO anon, authenticated

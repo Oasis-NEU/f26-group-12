@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { loadMyCaches, loadSecretCode } from '../pages/myCachesData.js'
+import { loadMyCaches, loadSecretCode, setCacheArchived } from '../pages/myCachesData.js'
 import { supabase } from './supabaseClient.js'
 
 // Everything the My caches page loads, in one hook:
@@ -7,8 +7,10 @@ import { supabase } from './supabaseClient.js'
 //   - the caches they've hidden, active first, each with its find count and
 //     average rating (see pages/myCachesData.js)
 // plus secretCode(cacheId), which loads one cache's code only when they
-// press "Print slip". The list itself never selects secret_code; the
-// queries live in pages/myCachesData.js.
+// press "Print slip", and setArchived(cacheId, archived), which removes a
+// taken-down cache from the list or puts it back (never deleting it). The
+// list itself never selects secret_code; the queries live in
+// pages/myCachesData.js.
 //
 // A "hook" is a function starting with "use" that a component calls to get
 // state that updates over time.
@@ -66,6 +68,20 @@ export function useMyCaches() {
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
   const secretCode = useCallback((cacheId) => loadSecretCode(supabase, cacheId), [])
 
+  // Saves it, then updates that cache here (throws if it didn't save, and
+  // the list stays as it was).
+  const setArchived = useCallback(
+    async (cacheId, archived) => {
+      const saved = await setCacheArchived(supabase, cacheId, archived)
+      setResult((current) =>
+        current.key === key
+          ? { ...current, caches: current.caches.map((cache) => (cache.id === cacheId ? { ...cache, archived: saved } : cache)) }
+          : current,
+      )
+    },
+    [key],
+  )
+
   return {
     userId,
     loading: Boolean(userId) && result.key !== key,
@@ -73,5 +89,6 @@ export function useMyCaches() {
     caches: result.key === key ? result.caches : [],
     retry,
     secretCode,
+    setArchived,
   }
 }
