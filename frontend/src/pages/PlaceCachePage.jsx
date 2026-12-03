@@ -6,7 +6,13 @@ import HiddenPin from '../components/cacheForm/HiddenPin.jsx'
 import PhotoSection from '../components/cacheForm/PhotoSection.jsx'
 import { usePhotoField } from '../components/cacheForm/usePhotoField.js'
 import WhereSection from '../components/cacheForm/WhereSection.jsx'
-import { LOCATION_BUTTON_ID, PHOTO_BUTTON_ID, RISE_IN, moveToNextField } from '../components/cacheForm/formStyles.js'
+import {
+  FADE_IN,
+  LOCATION_BUTTON_ID,
+  PHOTO_BUTTON_ID,
+  RISE_IN,
+  moveToNextField,
+} from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
@@ -34,6 +40,18 @@ import { usePlaceCache } from '../lib/usePlaceCache.js'
 // Phones (the base styles): one column, with "Put it on the map" in a bar at
 // the bottom of the screen. Desktop (lg:): the same column, 640px wide, with
 // "Put it on the map" and "Not now" under the form.
+
+// Motion (DESIGN.md), only for changes, on the shared ease-out, under 300ms:
+//   ARRIVE   the cache loads a moment after the page, so when the form (or
+//            a message instead of it) arrives it fades in once (200ms,
+//            opacity only, so reduced motion keeps it), replacing
+//            "Loading your cache…".
+//   "Cache hidden!": the pin grows in from 90% (250ms, HiddenPin), then
+//            the buttons rise 4px (200ms, from 100ms, RISE_IN), like "Find
+//            logged!". The rest of the page doesn't move.
+//   Save errors fade in (150ms, FADE_IN). The map, the photo and the
+//   location button keep their own motion (components/cacheForm/).
+const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
 const FORM_ID = 'place-cache-form'
 const HEADING_ID = 'place-cache-heading'
@@ -193,7 +211,7 @@ function PlaceCacheForm({ cache, place, onPlaced, onSignedOut }) {
 
   // A save problem, with a link to My caches when it may have saved anyway.
   const errorMessage = formError && (
-    <p role="alert" className="text-small text-error">
+    <p role="alert" className={`text-small text-error ${FADE_IN}`}>
       {formError.message}{' '}
       {formError.mayHaveSaved && (
         <Link to="/my-caches" className={`${TEXT_LINK} text-small`}>
@@ -267,6 +285,8 @@ function PlaceCachePage() {
 
   let title = 'Place your cache'
   let content
+  // Everything but "Loading your cache…" fades in as it arrives (ARRIVE).
+  let arrived = true
   if (placing.userId === null) {
     // Signed out: the login dialog opens over this, and the form appears
     // once they've logged in (usePlaceCache notices by itself).
@@ -284,6 +304,7 @@ function PlaceCachePage() {
       </div>
     )
   } else if (placing.userId === undefined || placing.loading) {
+    arrived = false
     content = (
       <p role="status" className="text-body text-text-secondary">
         Loading your cache…
@@ -410,7 +431,7 @@ function PlaceCachePage() {
             placed ? 'pb-8 pt-16 lg:pt-24' : 'pt-4 lg:pb-12 lg:pt-8'
           }`}
         >
-          {content}
+          {arrived ? <div className={`flex flex-1 flex-col gap-5 ${ARRIVE}`}>{content}</div> : content}
         </div>
       </main>
     </div>

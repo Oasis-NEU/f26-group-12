@@ -9,7 +9,12 @@ import { supabase } from './supabaseClient.js'
 // goes through startCache in hideCache.js.
 //
 // userId is undefined while checking, then the user's id, or null when
-// signed out. unplaced is 0 until it's counted (and if it can't be).
+// signed out. unplaced is undefined while it's being counted (the page
+// waits for it, so the line doesn't push the form down once someone has
+// started typing), then the count: 0 if it can't be counted, or if that
+// takes more than COUNT_WAIT_MS (the line is a reminder, not a must).
+const COUNT_WAIT_MS = 1500
+
 export function useHideCache() {
   const [userId, setUserId] = useState(undefined)
   const [unplaced, setUnplaced] = useState({ userId: null, count: 0 })
@@ -38,13 +43,21 @@ export function useHideCache() {
   useEffect(() => {
     if (!userId) return
     let active = true
-    countUnplacedCaches(supabase, userId).then((count) => {
-      if (active) setUnplaced({ userId, count })
-    })
+    let settled = false
+    const settle = (count) => {
+      if (!active || settled) return
+      settled = true
+      setUnplaced({ userId, count })
+    }
+    const timer = setTimeout(() => settle(0), COUNT_WAIT_MS)
+    countUnplacedCaches(supabase, userId).then(settle)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [userId])
 
-  return { userId, unplaced: unplaced.userId === userId ? unplaced.count : 0 }
+  let count = 0
+  if (userId) count = unplaced.userId === userId ? unplaced.count : undefined
+  return { userId, unplaced: count }
 }

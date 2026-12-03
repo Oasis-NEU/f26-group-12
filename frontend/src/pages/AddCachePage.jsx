@@ -7,7 +7,7 @@ import DescriptionField from '../components/cacheForm/DescriptionField.jsx'
 import DifficultyPicker from '../components/cacheForm/DifficultyPicker.jsx'
 import FormSection from '../components/cacheForm/FormSection.jsx'
 import HintsSection from '../components/cacheForm/HintsSection.jsx'
-import { DIFFICULTY_FIRST_ID, RISE_IN, moveToNextField } from '../components/cacheForm/formStyles.js'
+import { DIFFICULTY_FIRST_ID, FADE_IN, RISE_IN, moveToNextField } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
@@ -53,6 +53,17 @@ import { useHideCache } from '../lib/useHideCache.js'
 // Phones (the base styles): one column, with "Get your slip" in a bar at
 // the bottom of the screen. Desktop (lg:): the same column, 640px wide,
 // with "Get your slip" and "Cancel" under the form.
+
+// Motion (DESIGN.md), only for changes, on the shared ease-out, under 300ms:
+//   ARRIVE   the form waits a moment for the count of caches waiting to be
+//            placed, so it fades in once when it shows (200ms, opacity
+//            only, so reduced motion keeps it). After "Start another
+//            cache" the form is new, so it fades in again, which reads as
+//            the page clearing.
+//   "Your slip is ready": the code card rises 4px (200ms, RISE_IN);
+//            the copy check pops in from 75% (150ms).
+//   Save errors fade in (150ms, FADE_IN).
+const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
 const FORM_ID = 'hide-cache-form'
 const HEADING_ID = 'hide-cache-heading'
@@ -360,7 +371,7 @@ function AddCachePage() {
 
   // A save problem, with a link to My caches when it may have saved anyway.
   const errorMessage = formError && (
-    <p role="alert" className="text-small text-error">
+    <p role="alert" className={`text-small text-error ${FADE_IN}`}>
       {formError.message}{' '}
       {formError.mayHaveSaved && (
         <Link to="/my-caches" className={`${TEXT_LINK} text-small`}>
@@ -372,7 +383,7 @@ function AddCachePage() {
 
   let content = null
   let title = 'Hide a cache'
-  if (userId === undefined) {
+  if (userId === undefined || (userId && !hidden && !needsLogin && unplaced === undefined)) {
     content = (
       <p role="status" className="text-body text-text-secondary">
         Loading…
@@ -430,7 +441,7 @@ function AddCachePage() {
           noValidate
           onSubmit={handleSubmit}
           onKeyDown={moveToNextField}
-          className="flex w-full flex-col gap-7 lg:max-w-[40rem]"
+          className={`flex w-full flex-col gap-7 lg:max-w-[40rem] ${ARRIVE}`}
         >
           <div className="flex flex-col gap-3">
             <h1 id={HEADING_ID} tabIndex={-1} className="text-title text-text-primary outline-none lg:text-section">
@@ -441,9 +452,10 @@ function AddCachePage() {
             </p>
           </div>
           {/* Caches saved with a slip but not placed yet: a reminder that
-              they're waiting, in case that's what they came to do. */}
+              they're waiting, in case that's what they came to do. It's
+              counted before the form shows, so it never pushes it down. */}
           {unplaced > 0 && (
-            <p className={`rounded-2xl border border-border-subtle bg-bg-surface px-4 py-3 text-body text-text-primary contrast-more:border-border-input ${RISE_IN}`}>
+            <p className="rounded-2xl border border-border-subtle bg-bg-surface px-4 py-3 text-body text-text-primary contrast-more:border-border-input">
               You have {unplaced === 1 ? 'a cache' : `${unplaced} caches`} waiting to be placed. Find{' '}
               {unplaced === 1 ? 'it' : 'them'} in{' '}
               <Link to="/my-caches" className={TEXT_LINK}>
