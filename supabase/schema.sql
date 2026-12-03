@@ -36,6 +36,14 @@ CREATE TABLE public.caches (
   CONSTRAINT description_length CHECK (char_length(description) <= 500),
   CONSTRAINT location_name_length CHECK (char_length(location_name) <= 80),
   CONSTRAINT real_coordinates CHECK (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180),
+  -- A checked photo's path in the cache-photos bucket ("<user id>/<photo
+  -- id>.jpg"), or a photo that ships with the site; never a link. From
+  -- 2026-12-03_cache-photos.sql, with the caches_image_check trigger below.
+  CONSTRAINT image_path CHECK (
+    image IS NULL
+    OR image ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'
+    OR image ~ '^/assets/[a-z0-9-]+\.(jpe?g|png|webp)$'
+  ),
   CONSTRAINT caches_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL
 );
 -- Secret codes, readable only by the cache's creator.
@@ -88,6 +96,15 @@ CREATE TABLE public.find_attempts (
   cache_id uuid NOT NULL REFERENCES public.caches(id) ON DELETE CASCADE
 );
 CREATE INDEX find_attempts_recent ON public.find_attempts (finder_id, cache_id, created_at);
+-- Photo checks, so the check-cache-photo Edge Function can allow 20 a day
+-- per person (each is a Claude request). Locked: only the function (with
+-- the service role) uses it. From supabase/changes/2026-12-03_cache-photos.sql.
+CREATE TABLE public.photo_checks (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE
+);
+CREATE INDEX photo_checks_recent ON public.photo_checks (user_id, created_at);
 -- Saved caches (favourites). Full code and policies:
 -- supabase/changes/2026-11-27_saved-caches.sql
 CREATE TABLE public.saved_caches (
@@ -155,14 +172,16 @@ CREATE TRIGGER on_auth_user_created
 --   p_description text DEFAULT NULL, p_location_name text DEFAULT NULL,
 --   p_image text DEFAULT NULL, p_hints text[] DEFAULT '{}',
 --   p_secret_code text DEFAULT NULL) RETURNS json  -- {cache_id, secret_code}
---   At most 10 new caches per person per day; p_image must be NULL for now.
+--   At most 10 new caches per person per day. p_image: a checked photo's
+--   path (see caches_image_check below), or NULL.
 -- public.log_find(p_cache_id uuid, p_secret_code text,
 --   p_rating smallint DEFAULT NULL, p_journal_note text DEFAULT NULL,
 --   p_photo text DEFAULT NULL) RETURNS json
 --   {status: 'found', find_id, points} | {status: 'wrong-code', tries_left}
 --   | {status: 'too-many-tries', retry_at}. 10 wrong codes per person per
 --   cache per hour (kept in find_attempts). Stores points on the find.
--- (Current versions of both: supabase/changes/2026-12-02_data-fixes.sql.)
+-- (Current versions: log_find in supabase/changes/2026-12-02_data-fixes.sql,
+-- create_cache in supabase/changes/2026-12-03_cache-photos.sql.)
 --
 -- Full code: supabase/changes/2026-12-02_data-fixes.sql
 -- public.my_cache_stats()
@@ -173,11 +192,23 @@ CREATE TRIGGER on_auth_user_created
 -- public.update_cache(p_cache_id uuid, p_title text,
 --   p_latitude double precision, p_longitude double precision,
 --   p_difficulty smallint, p_description text DEFAULT NULL,
---   p_location_name text DEFAULT NULL, p_hints text[] DEFAULT '{}')
+--   p_location_name text DEFAULT NULL, p_hints text[] DEFAULT '{}',
+--   p_change_image boolean DEFAULT false, p_image text DEFAULT NULL)
 --   RETURNS void
--- Edit cache's save: details and hints together, all or nothing. SECURITY
--- INVOKER (the caller's own permissions); raises 'Nothing was saved.' when
--- the cache isn't theirs. Execute granted to authenticated only.
+-- Edit cache's save: details, photo and hints together, all or nothing.
+-- The photo only changes when p_change_image is true (to p_image; NULL
+-- removes it). SECURITY INVOKER (the caller's own permissions); raises
+-- 'Nothing was saved.' when the cache isn't theirs. Execute granted to
+-- authenticated only. Current version (with the photo):
+-- supabase/changes/2026-12-03_cache-photos.sql.
+--
+-- Full code: supabase/changes/2026-12-03_cache-photos.sql
+-- public.check_cache_image() RETURNS trigger, run by
+--   CREATE TRIGGER caches_image_check BEFORE INSERT OR UPDATE OF image
+--   ON public.caches FOR EACH ROW
+-- A new photo (not a site one in /assets/) must be in the cache's own
+-- hider's folder and really be in the cache-photos bucket, so it went
+-- through the check. SECURITY DEFINER, empty search_path; execute revoked.
 --
 -- Full code: supabase/changes/2026-11-27_cache-ratings-tighten.sql
 -- public.cache_ratings(p_cache_ids uuid[] DEFAULT NULL)
@@ -215,8 +246,11 @@ ALTER TABLE public.finds         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.saved_caches  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.find_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.photo_checks  ENABLE ROW LEVEL SECURITY;
 -- find_attempts: no policies and no grants (only log_find uses it).
 REVOKE ALL ON public.find_attempts FROM anon, authenticated;
+-- photo_checks: the same (only the check-cache-photo Edge Function uses it).
+REVOKE ALL ON public.photo_checks FROM anon, authenticated;
 
 CREATE POLICY "Profiles are viewable by everyone"
   ON public.profiles FOR SELECT USING (true);
@@ -230,8 +264,9 @@ CREATE POLICY "Users can update their own profile"
 -- (use create_cache) and no delete (set is_active = false instead).
 REVOKE ALL ON public.caches FROM anon, authenticated;
 GRANT SELECT ON public.caches TO anon, authenticated;
--- image left out since 2026-12-02 (a link could point at anyone's server).
-GRANT UPDATE (title, description, latitude, longitude, location_name, difficulty, is_active)
+-- image is back since 2026-12-03: it can only hold a checked photo's path
+-- now (image_path and caches_image_check), never a link.
+GRANT UPDATE (title, description, latitude, longitude, location_name, difficulty, image, is_active)
   ON public.caches TO authenticated;
 
 CREATE POLICY "Anyone can see active caches"
@@ -316,3 +351,20 @@ CREATE POLICY "Users can save caches they can see"
 CREATE POLICY "Users can unsave their own saved caches"
   ON public.saved_caches FOR DELETE TO authenticated
   USING (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- Storage: the cache-photos bucket. From supabase/changes/2026-12-03_cache-photos.sql.
+-- Public (anyone can view the photos), JPEG only, at most 2 MB a file.
+-- Files: <user id>/<photo id>.jpg (1600px) and <user id>/<photo id>-thumb.jpg
+-- (800px). No upload rule on purpose: only the check-cache-photo Edge
+-- Function (supabase/functions/check-cache-photo, with the service role)
+-- uploads, after Claude has checked the photo. Hiders can see and delete
+-- the files in their own folder.
+-- ---------------------------------------------------------------------------
+-- INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+--   VALUES ('cache-photos', 'cache-photos', true, 2097152, ARRAY['image/jpeg']);
+-- CREATE POLICY "Hiders can see their own cache photos" ON storage.objects
+--   FOR SELECT TO authenticated USING (bucket_id = 'cache-photos'
+--   AND (storage.foldername(name))[1] = (select auth.uid())::text);
+-- CREATE POLICY "Hiders can delete their own cache photos" ON storage.objects
+--   FOR DELETE TO authenticated USING (the same);

@@ -6,6 +6,7 @@ import {
   formSnapshot,
   loadCacheForEdit,
   NothingSavedError,
+  photoSnapshot,
   prepareCacheEdits,
   saveCacheEdits,
   takeDownCache,
@@ -147,8 +148,41 @@ test('saveCacheEdits saves the details and hints together with update_cache', as
     p_description: null,
     p_location_name: 'Back Bay Fens',
     p_hints: ['Follow the path along the water.', 'Look low.'],
+    // The photo is left as it is unless the page says it changed.
+    p_change_image: false,
+    p_image: null,
   })
-  assert.ok(!('p_secret_code' in args) && !('p_is_active' in args) && !('p_image' in args))
+  assert.ok(!('p_secret_code' in args) && !('p_is_active' in args))
+})
+
+test('saveCacheEdits changes or removes the photo only when asked', async () => {
+  const path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg'
+  const { calls, client } = createSupabaseStub([
+    { data: null, error: null },
+    { data: null, error: null },
+    { data: null, error: null },
+  ])
+  const { values, hints } = prepareCacheEdits(validForm)
+  await saveCacheEdits(client, 'c1', { ...values, change_image: true, image: path }, hints)
+  await saveCacheEdits(client, 'c1', { ...values, change_image: true, image: null }, hints)
+  await saveCacheEdits(client, 'c1', { ...values, change_image: false, image: path }, hints)
+  assert.deepEqual(
+    calls.map(([, , args]) => [args.p_change_image, args.p_image]),
+    [
+      [true, path],
+      [true, null],
+      [false, null],
+    ],
+  )
+})
+
+test('photoSnapshot tells whether the photo changed', () => {
+  assert.equal(photoSnapshot(null), null)
+  assert.equal(photoSnapshot({ kind: 'saved', path: 'a/b.jpg' }), 'a/b.jpg')
+  assert.equal(photoSnapshot({ kind: 'checked', path: 'a/c.jpg' }), 'a/c.jpg')
+  assert.equal(photoSnapshot({ kind: 'new' }), 'new')
+  // A refused photo still counts as a change (it has to be changed or removed).
+  assert.equal(photoSnapshot({ kind: 'refused' }), 'new')
 })
 
 test('saveCacheEdits sends no hints as an empty list', async () => {

@@ -7,6 +7,7 @@ import HintRow from '../../components/HintRow.jsx'
 import RatingSummary from '../../components/RatingSummary.jsx'
 import { FOCUS_RING } from '../../components/focusRing.js'
 import { useLoginDialog } from '../../components/login/loginDialogContext.js'
+import { cachePhotoUrl } from '../../lib/cachePhoto.js'
 import { formatFoundDate } from '../cacheDetailData.js'
 import { cacheCoordinates } from './coords.js'
 import { getHintRows, hintsLeftText } from './hintRows.js'
@@ -43,7 +44,9 @@ export function CachePhoto({
   className = 'h-[180px] rounded-2xl lg:h-[400px]',
   emptyClassName = 'h-[7.5rem] rounded-2xl lg:h-[15rem]',
 }) {
-  if (!cache.image) {
+  // caches.image is a path; this makes the link (and ignores anything else).
+  const src = cachePhotoUrl(cache.image)
+  if (!src) {
     return (
       <div
         className={`flex w-full flex-col items-center justify-center gap-1 border-2 border-dashed border-border-input px-12 text-center contrast-more:border-text-secondary ${emptyClassName}`}
@@ -58,7 +61,7 @@ export function CachePhoto({
       </div>
     )
   }
-  return <img src={cache.image} alt={`Photo of the area around ${cache.title}`} className={`w-full object-cover ${className}`} />
+  return <img src={src} alt={`Photo of the area around ${cache.title}`} className={`w-full object-cover ${className}`} />
 }
 
 export function CacheTitle({ cache, className = 'text-title lg:text-display' }) {

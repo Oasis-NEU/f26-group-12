@@ -8,12 +8,15 @@ import DifficultyPicker from '../components/cacheForm/DifficultyPicker.jsx'
 import FieldMessage from '../components/cacheForm/FieldMessage.jsx'
 import FormSection from '../components/cacheForm/FormSection.jsx'
 import HintsSection from '../components/cacheForm/HintsSection.jsx'
+import PhotoSection from '../components/cacheForm/PhotoSection.jsx'
+import { usePhotoField } from '../components/cacheForm/usePhotoField.js'
 import WhereSection from '../components/cacheForm/WhereSection.jsx'
 import {
   DIFFICULTY_FIRST_ID,
   FADE_IN,
   LOCATION_BUTTON_ID,
   moveToNextField,
+  PHOTO_BUTTON_ID,
   RISE_IN,
 } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
@@ -22,16 +25,19 @@ import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import StatusTag from '../components/StatusTag.jsx'
 import TextField from '../components/TextField.jsx'
+import { PHOTO_TIMEOUT_MS, describePhotoError } from '../lib/cachePhoto.js'
 import { SAVE_TIMEOUT_MS, TITLE_MAX_LENGTH } from '../lib/hideCache.js'
 import { useEditCache } from '../lib/useEditCache.js'
-import { describeSaveError, formSnapshot, prepareCacheEdits } from './editCacheData.js'
+import { describeSaveError, formSnapshot, photoSnapshot, prepareCacheEdits } from './editCacheData.js'
 
 // Edit cache: /caches/:cacheId/edit. From the Figma section "Edit cache ·
 // /caches/:cacheId/edit".
 //
 // The hider changes where their cache is, what it's called, its
-// description, difficulty and hints, using the same form pieces as Hide a
-// cache (components/cacheForm/), so the two pages always match. The heading
+// description, difficulty, photo and hints, using the same form pieces as
+// Hide a cache (components/cacheForm/), so the two pages always match. A
+// new photo is checked first when saving (lib/cachePhoto.js), and the old
+// one is deleted once the cache no longer uses it. The heading
 // names the cache, with the same Active / Taken down pill as My caches. The
 // secret code is shown locked: it's already printed on the slip inside the
 // container, and "Print slip" prints a new one (the shared CacheSlip, as on
@@ -386,7 +392,12 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
   const [baseline, setBaseline] = useState(() => formSnapshot(form))
   const [problems, setProblems] = useState({})
   const [saving, setSaving] = useState(false)
+  // Part of saving: a new photo is being checked first.
+  const [checkingPhoto, setCheckingPhoto] = useState(false)
   const [saveError, setSaveError] = useState('')
+  // The photo, as the cache has it now, and as the form has it.
+  const [startPhoto] = useState(() => cache.image ?? null)
+  const photoField = usePhotoField(startPhoto ? { kind: 'saved', path: startPhoto } : null)
   // Whether it's on the map, kept here so taking it down or back shows at once.
   const [active, setActive] = useState(cache.is_active)
   // Whether it's been taken down or put back on this page (lets the
@@ -403,7 +414,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
   // The latest form, for the take-down handlers, which finish later.
   const latestForm = useRef(form)
 
-  const dirty = formSnapshot(form) !== baseline
+  const dirty = formSnapshot(form) !== baseline || photoSnapshot(photoField.photo) !== startPhoto
 
   useEffect(() => {
     latestForm.current = form
@@ -485,12 +496,62 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
       return
     }
     setProblems({})
+    // A refused photo is never sent again: it has to be changed or removed.
+    if (photoField.photo?.kind === 'refused') {
+      photoField.setError(describePhotoError({ kind: 'refused' }))
+      focusLater(PHOTO_BUTTON_ID)
+      return
+    }
+    if (photoField.preparing) {
+      photoField.setError('The photo is still getting ready. Try again in a moment.')
+      focusLater(PHOTO_BUTTON_ID)
+      return
+    }
     setSaving(true)
+
+    // A new photo is checked first (as on Hide a cache): if it can't be
+    // used, nothing is saved. Once checked it's kept, so trying again after
+    // a failed save doesn't check it twice.
+    const { photo } = photoField
+    let image = photo?.kind === 'saved' ? photo.path : null
+    if (photo?.kind === 'new') {
+      setCheckingPhoto(true)
+      photoField.setError('')
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), PHOTO_TIMEOUT_MS)
+      try {
+        image = await edit.checkPhoto(photo, controller.signal)
+        if (!mounted.current) return
+        photoField.markChecked(image)
+      } catch (error) {
+        if (!mounted.current) return
+        setSaving(false)
+        if (error?.kind === 'signed-out') {
+          setSaveError('Your login ran out. Log in again, then save your changes.')
+          openLogin({ task: 'save your changes', expired: true })
+        } else {
+          if (error?.kind === 'refused') photoField.markRefused()
+          photoField.setError(describePhotoError(error))
+          focusLater(PHOTO_BUTTON_ID)
+        }
+        return
+      } finally {
+        clearTimeout(timer)
+        if (mounted.current) setCheckingPhoto(false)
+      }
+    } else if (photo?.kind === 'checked') {
+      image = photo.path
+    }
+    const changeImage = image !== startPhoto
+
     // Stop waiting after SAVE_TIMEOUT_MS (a weak signal), as Hide a cache does.
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS)
     try {
-      await edit.save(values, hints, controller.signal)
+      await edit.save({ ...values, change_image: changeImage, image }, hints, controller.signal)
+      // The old photo isn't used any more, so it's deleted (best effort; not
+      // waited for).
+      if (changeImage && startPhoto) edit.removePhoto(startPhoto)
       if (!mounted.current) return
       saved.current = true
       // My caches says it saved (see MyCachesPage).
@@ -513,7 +574,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
   function saveButton(className = '') {
     return (
       <Button type="submit" form={FORM_ID} aria-disabled={saving || undefined} className={`aria-disabled:cursor-wait ${className}`}>
-        {saving ? 'Saving…' : 'Save changes'}
+        {checkingPhoto ? 'Checking the photo…' : saving ? 'Saving…' : 'Save changes'}
       </Button>
     )
   }
@@ -591,6 +652,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
                 error={problems.difficulty}
               />
             </FormSection>
+            <PhotoSection field={photoField} busy={saving} savedPath={startPhoto} />
             <HintsSection hints={form.hints} onChange={(value) => update('hints', value)} />
             <LockedCode code={cache.secret_code} onPrint={onPrintSlip} />
             {/* Desktop: the buttons sit right under the form, with any save
