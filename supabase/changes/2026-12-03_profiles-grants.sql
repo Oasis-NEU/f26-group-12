@@ -1,7 +1,7 @@
 -- Profiles: let the site read usernames again, and let people change
 -- their own username.
 --
--- NOT APPLIED YET. Run it once in the Supabase SQL Editor.
+-- ALREADY APPLIED to the live database on 2026-12-03. Don't run it again.
 --
 -- Why: on the live database (checked 2026-12-03), anon and authenticated
 -- had lost SELECT and UPDATE on public.profiles (only TRUNCATE,

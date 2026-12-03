@@ -2,7 +2,7 @@ import { Menu, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { supabase } from '../lib/supabaseClient.js'
-import { formatPoints, getInitials, loadAccountSummary } from './accountData.js'
+import { accountChanges, formatPoints, getInitials, loadAccountSummary } from './accountData.js'
 import Button from './Button.jsx'
 import { FOCUS_RING } from './focusRing.js'
 import HeaderSearch from './HeaderSearch.jsx'
@@ -79,6 +79,19 @@ function useAccount() {
     }
   }, [userId])
 
+  // A new username from the Profile page: show it now, here and on the
+  // next page.
+  useEffect(() => {
+    function handleUsername(event) {
+      const { userId: renamed, username } = event.detail
+      if (remembered.summary?.userId !== renamed) return
+      remembered.summary = { ...remembered.summary, username }
+      setSummary(remembered.summary)
+    }
+    accountChanges.addEventListener('username', handleUsername)
+    return () => accountChanges.removeEventListener('username', handleUsername)
+  }, [])
+
   if (!userId) return userId
   const loaded = summary?.userId === userId
   return {
@@ -133,7 +146,7 @@ function DesktopNavLinks() {
 }
 
 // Desktop: the avatar opens a small panel with the account's name and
-// points, "My caches" and "Log out". It's a simple show/hide panel (a
+// points, "Profile", "My caches" and "Log out". It's a simple show/hide panel (a
 // disclosure), not an arrow-key menu, so it says only that it's expanded.
 // It closes on a click outside, on Escape (focus goes back to the avatar),
 // or when focus moves out of it (e.g. tabbing past "Log out").
@@ -199,6 +212,9 @@ function AccountMenu({ account, onLogOut }) {
             {account.points !== null && <p className="text-small text-text-secondary">{formatPoints(account.points)}</p>}
           </div>
           <div className="h-px w-full bg-border-subtle contrast-more:bg-border-input" />
+          <Link to="/profile" onClick={() => setOpen(false)} className={itemClass}>
+            Profile
+          </Link>
           <Link to="/my-caches" onClick={() => setOpen(false)} className={itemClass}>
             My caches
           </Link>
@@ -269,6 +285,9 @@ function MobileMenu({ id, account, onNavigate, onLogOut, onLoginPage }) {
                 )}
               </div>
             </div>
+            <Link to="/profile" onClick={onNavigate} className={smallItem}>
+              Profile
+            </Link>
             <Link to="/my-caches" onClick={onNavigate} className={smallItem}>
               My caches
             </Link>

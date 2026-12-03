@@ -60,3 +60,14 @@ test('formatPoints handles singular and plural', () => {
   assert.equal(formatPoints(4), '4 points')
   assert.equal(formatPoints(0), '0 points')
 })
+
+test('announceUsername tells listeners whose username changed, and to what', async () => {
+  const { accountChanges, announceUsername } = await import('../src/components/accountData.js')
+  const heard = []
+  const listener = (event) => heard.push(event.detail)
+  accountChanges.addEventListener('username', listener)
+  announceUsername('user-1', 'maya_c')
+  accountChanges.removeEventListener('username', listener)
+  announceUsername('user-1', 'ignored')
+  assert.deepEqual(heard, [{ userId: 'user-1', username: 'maya_c' }])
+})

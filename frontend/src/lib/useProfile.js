@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { announceUsername } from '../components/accountData.js'
 import { loadProfile, saveUsername } from './profile.js'
 import { supabase } from './supabaseClient.js'
 
@@ -71,6 +72,8 @@ export function useProfile() {
   const changeUsername = useCallback(
     async (username) => {
       const saved = await saveUsername(supabase, userId, username)
+      // The header's account menu shows it too.
+      announceUsername(userId, saved)
       setResult((current) =>
         current.key === key && current.profile ? { ...current, profile: { ...current.profile, username: saved } } : current,
       )
