@@ -344,7 +344,7 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 
 | table | who can read | who can change |
 |---|---|---|
-| `profiles` | anyone | users edit their own; created only by the signup trigger |
+| `profiles` | anyone | users change only their own username (the only column they can update); created only by the signup trigger |
 | `caches` | anyone sees active caches; creators also see their own inactive ones | add via `create_cache` only; creators edit their own; **nobody can delete** |
 | `cache_secrets` | only the cache's creator | written only by `create_cache`; locked after saving |
 | `hints` | anyone who can see the cache | the cache's creator can add, edit, remove |
@@ -356,6 +356,8 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 Still to do:
 - Messages policies, once messaging is built.
 - Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
+
+Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is **not applied yet**. The live database had lost SELECT and UPDATE on `profiles` (not from any change file), so the Profile page couldn't load and the account menu showed no name; it restores them, with UPDATE on `username` only.
 
 Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 

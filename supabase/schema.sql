@@ -246,6 +246,11 @@ CREATE POLICY "Users can update their own profile"
   ON public.profiles FOR UPDATE
   USING ((select auth.uid()) = id) WITH CHECK ((select auth.uid()) = id);
 -- No INSERT policy on purpose: profiles are only created by the trigger above.
+-- Reading profiles, and changing only your own username (not avatar_url or
+-- anything else). Restored by supabase/changes/2026-12-03_profiles-grants.sql
+-- after the live database lost these.
+GRANT SELECT ON public.profiles TO anon, authenticated;
+GRANT UPDATE (username) ON public.profiles TO authenticated;
 
 -- caches: anyone sees active ones; creators edit their own; no insert
 -- (use create_cache) and no delete (set is_active = false instead).
