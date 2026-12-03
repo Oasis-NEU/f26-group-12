@@ -1,4 +1,4 @@
-import { Check, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { getInitials } from '../components/accountData.js'
@@ -9,7 +9,7 @@ import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import TextField from '../components/TextField.jsx'
 import { USERNAME_MAX_LENGTH, checkUsername } from '../lib/auth.js'
-import { isPlaceholderUsername, joinedText, rankText, statLabels } from '../lib/profile.js'
+import { findDateText, isPlaceholderUsername, joinedText, rankText, statLabels } from '../lib/profile.js'
 import { useProfile } from '../lib/useProfile.js'
 
 // Profile: /profile. Your own account (there's no Figma section for it; it
@@ -62,14 +62,16 @@ function Notice({ children, role = 'status' }) {
   )
 }
 
-// Your initials, as in the header's account button, at 64px.
-function Avatar({ username }) {
+// Your initials, as in the header's account button, at 64px. A stand-in
+// name gets a plain person icon instead ("US" from "user_…" would read as
+// a word).
+function Avatar({ username, placeholder }) {
   return (
     <span
       aria-hidden="true"
       className="flex size-16 shrink-0 items-center justify-center rounded-full bg-bg-subtle text-heading text-text-primary"
     >
-      {getInitials(username)}
+      {placeholder ? <UserRound size={28} strokeWidth={2} /> : getInitials(username)}
     </span>
   )
 }
@@ -82,6 +84,9 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
   const [value, setValue] = useState(initial)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Counts tries, so the same problem twice is still read out (a new line
+  // in the live region each time).
+  const [tries, setTries] = useState(0)
   const inputRef = useRef(null)
   const fieldId = useId()
 
@@ -93,6 +98,7 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
   async function handleSubmit(event) {
     event.preventDefault()
     if (saving) return
+    setTries((count) => count + 1)
     // Unchanged: nothing to save.
     if (value.trim() === unchanged) {
       onCancel()
@@ -136,6 +142,8 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
           setError('')
         }}
         maxLength={USERNAME_MAX_LENGTH + 10}
+        // Locked while it saves, so what's saved is what's shown.
+        readOnly={saving}
         autoComplete="nickname"
         autoCapitalize="none"
         spellCheck={false}
@@ -146,21 +154,63 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
         <Button type="submit" aria-disabled={saving || undefined} className="aria-disabled:cursor-wait max-lg:flex-1">
           {saving ? 'Saving…' : 'Save username'}
         </Button>
-        <button type="button" onClick={onCancel} aria-disabled={saving || undefined} className={QUIET_BUTTON}>
+        {/* Ignored while saving: the save can't be stopped once it's sent. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (!saving) onCancel()
+          }}
+          aria-disabled={saving || undefined}
+          className={QUIET_BUTTON}
+        >
           Cancel
         </button>
       </div>
+      {/* Focus is already in the field when Enter submits, so moving it
+          there says nothing: this reads out "Saving…" and any problem. */}
+      <p role="status" className="sr-only">
+        {saving ? 'Saving your username.' : error && <span key={tries}>{error}</span>}
+      </p>
     </form>
+  )
+}
+
+// Your newest find, as one line under your numbers, with the cache's name
+// as a link in the sentence (Links Go Places). Its place is in brackets as
+// the hider wrote it ("near Snell Library"), so no word is added before
+// it. A cache taken down since can't be opened, so it isn't named.
+function LastFind({ find }) {
+  const date = findDateText(find.foundAt)
+  const on = date ? ` on ${date}` : ''
+  const { cache } = find
+  if (!cache) {
+    return <p className="text-body text-text-primary">Your last find{on} was a cache that’s since been taken down.</p>
+  }
+  return (
+    <p className="text-body text-text-primary">
+      Your last find was{' '}
+      <Link
+        to={`/caches/${cache.id}`}
+        className={`rounded-sm font-bold text-text-primary underline underline-offset-2 ${FOCUS_RING}`}
+      >
+        {cache.title}
+      </Link>
+      {cache.location_name ? ` (${cache.location_name})` : ''}
+      {on}.
+    </p>
   )
 }
 
 // One of your numbers, as a row that goes to the page it lives on.
 function StatRow({ to, value, label, detail, destination }) {
   return (
-    <li>
+    <li className="first:*:rounded-t-[calc(var(--radius-2xl)-1px)] last:*:rounded-b-[calc(var(--radius-2xl)-1px)]">
       <Link
         to={to}
-        className={`group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6 ${FOCUS_RING} focus-visible:rounded-2xl`}
+        // The ring is drawn inside the row (the card's edge would hide one
+        // drawn outside), and the first and last rows round their corners
+        // to the card's, so the hover fill and the ring follow it.
+        className={`group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6 ${FOCUS_RING} focus-visible:ring-inset focus-visible:ring-offset-0`}
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex flex-wrap items-baseline gap-x-2">
@@ -269,7 +319,7 @@ function ProfilePage() {
       <div className={`flex flex-col gap-8 lg:gap-10 ${ARRIVE}`}>
         <section aria-label="Your account" className="flex flex-col gap-4">
           <div className="flex items-center gap-4">
-            <Avatar username={profile.username} />
+            <Avatar username={profile.username} placeholder={placeholder} />
             <div className="flex min-w-0 flex-col">
               <h1 className="wrap-anywhere text-title text-text-primary lg:text-display">{profile.username}</h1>
               {me.user.email && <p className="wrap-anywhere text-small text-text-secondary">{me.user.email}</p>}
@@ -289,7 +339,15 @@ function ProfilePage() {
               onCancel={stopEditing}
             />
           ) : (
-            <Button ref={editButtonRef} variant="secondary" onClick={startEditing} className="max-lg:w-full lg:w-fit">
+            // Hugs its words, so it doesn't outweigh your numbers; full
+            // width on phones only for a stand-in name, where choosing one
+            // is the main job.
+            <Button
+              ref={editButtonRef}
+              variant="secondary"
+              onClick={startEditing}
+              className={`w-fit ${placeholder ? 'max-lg:w-full' : ''}`}
+            >
               {placeholder ? 'Choose a username' : 'Edit username'}
             </Button>
           )}
@@ -310,7 +368,7 @@ function ProfilePage() {
           <h2 id="profile-numbers" className="text-heading text-text-primary">
             Your activity
           </h2>
-          <ul className={`${CARD} divide-y divide-border-subtle overflow-hidden contrast-more:divide-border-input`}>
+          <ul className={`${CARD} divide-y divide-border-subtle contrast-more:divide-border-input`}>
             <StatRow
               to="/leaderboard"
               value={profile.points}
@@ -321,8 +379,27 @@ function ProfilePage() {
             <StatRow to="/journal" value={profile.finds} label={labels.finds} destination="Journal" />
             <StatRow to="/my-caches" value={profile.hidden} label={labels.hidden} destination="My caches" />
           </ul>
+          {profile.lastFind && <LastFind find={profile.lastFind} />}
           <p className="text-small text-text-secondary">Each find earns its difficulty in points.</p>
         </section>
+
+        {profile.finds === 0 && (
+          // No finds yet: the way to the first one. The page's red button,
+          // unless "Save username" is showing (one red button at a time).
+          <section aria-labelledby="first-find" className={`${CARD} flex flex-col items-start gap-4 p-4 lg:p-6`}>
+            <div className="flex flex-col gap-1">
+              <h2 id="first-find" className="text-body-strong text-text-primary">
+                Find your first cache
+              </h2>
+              <p className="text-small text-text-secondary">
+                Pick one on the map, follow its hints, and type the code inside to log it.
+              </p>
+            </div>
+            <Button to="/map" variant={editing ? 'secondary' : 'primary'} className="max-lg:w-full">
+              Find a cache
+            </Button>
+          </section>
+        )}
 
         <div className="border-t border-border-subtle pt-6 contrast-more:border-border-input">
           <Button

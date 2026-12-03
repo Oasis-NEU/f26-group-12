@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   describeUsernameError,
+  findDateText,
   isPlaceholderUsername,
   joinedText,
   loadProfile,
@@ -35,6 +36,10 @@ function fakeClient({ tables = {}, rpc = { data: [], error: null }, update } = {
           call.filters.push([column, value])
           return query
         },
+        order(column, options) {
+          call.order = [column, options]
+          return query
+        },
         maybeSingle() {
           return query
         },
@@ -52,7 +57,14 @@ function fakeClient({ tables = {}, rpc = { data: [], error: null }, update } = {
 
 const TABLES = {
   profiles: { data: { username: 'theo.r', created_at: '2026-11-02T15:00:00Z' }, error: null },
-  finds: { data: [{ points: 3 }, { points: '2' }, { points: 5 }], error: null },
+  finds: {
+    data: [
+      { points: 3, created_at: '2026-11-30T15:00:00Z', caches: { id: 'c1', title: 'Snell Study Break', location_name: 'near Snell Library' } },
+      { points: '2', created_at: '2026-11-20T15:00:00Z', caches: null },
+      { points: 5, created_at: '2026-11-10T15:00:00Z', caches: null },
+    ],
+    error: null,
+  },
   caches: { data: null, count: 2, error: null },
 }
 
@@ -68,10 +80,16 @@ test('loadProfile adds up the points, counts finds and hidden caches, and reads 
     finds: 3,
     hidden: 2,
     rank: 7,
+    lastFind: {
+      foundAt: '2026-11-30T15:00:00Z',
+      cache: { id: 'c1', title: 'Snell Study Break', location_name: 'near Snell Library' },
+    },
   })
   const byTable = Object.fromEntries(client.calls.filter((call) => call.table).map((call) => [call.table, call]))
   assert.deepEqual(byTable.profiles.filters, [['id', ME]])
   assert.deepEqual(byTable.finds.filters, [['finder_id', ME]])
+  // Newest first, so the first row is the last find.
+  assert.deepEqual(byTable.finds.order, ['created_at', { ascending: false }])
   assert.deepEqual(byTable.caches.filters, [['created_by', ME]])
   // Only a count of caches, never their columns.
   assert.deepEqual(byTable.caches.options, { count: 'exact', head: true })
@@ -92,6 +110,7 @@ test('with no finds there is no rank, and a failed leaderboard leaves the rest',
   assert.equal(profile.points, 0)
   assert.equal(profile.finds, 0)
   assert.equal(profile.rank, null)
+  assert.equal(profile.lastFind, null)
 
   const failing = fakeClient({ tables: TABLES, rpc: { data: null, error: { message: 'function missing' } } })
   assert.equal((await loadProfile(failing, ME)).rank, null)
@@ -153,7 +172,7 @@ test('the words beside the numbers', () => {
   assert.deepEqual(statLabels({ points: 1, finds: 1, hidden: 1 }), { points: 'point', finds: 'cache found', hidden: 'cache hidden' })
   assert.deepEqual(statLabels({ points: 0, finds: 5, hidden: 2 }), { points: 'points', finds: 'caches found', hidden: 'caches hidden' })
   assert.equal(rankText({ rank: 3, finds: 6 }), '#3 on the leaderboard')
-  assert.equal(rankText({ rank: null, finds: 0 }), 'Log a find to get on the leaderboard')
+  assert.equal(rankText({ rank: null, finds: 0 }), 'Not on the leaderboard yet')
   // Finds, but the leaderboard couldn't load: no line rather than a wrong one.
   assert.equal(rankText({ rank: null, finds: 4 }), '')
 })
@@ -169,4 +188,11 @@ test('isPlaceholderUsername spots only the name the database made for this accou
   assert.equal(isPlaceholderUsername('user_12345678', ME), false)
   assert.equal(isPlaceholderUsername('theo.r', ME), false)
   assert.equal(isPlaceholderUsername('user_48766480', undefined), false)
+})
+
+test('findDateText leaves the year out for this year only', () => {
+  const now = new Date('2026-12-03T12:00:00')
+  assert.equal(findDateText('2026-11-30T15:00:00', now), 'Nov 30')
+  assert.equal(findDateText('2025-11-30T15:00:00', now), 'Nov 30, 2025')
+  assert.equal(findDateText(null, now), '')
 })

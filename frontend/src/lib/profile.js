@@ -8,6 +8,9 @@ import { USERNAME_MAX_LENGTH, checkUsername } from './auth.js'
 //   points and finds  finds.points, added up like the Journal, the account
 //                     menu and the leaderboard (each find stores the points
 //                     it earned when it was logged)
+//   last find         your newest find, with its cache's name and place
+//                     (none when its cache was taken down: finders can't
+//                     read taken-down caches)
 //   caches hidden     caches you made, taken-down ones included (as on My
 //                     caches; the database lets a hider read their own)
 //   rank              the leaderboard database function: asked for the top
@@ -19,14 +22,20 @@ import { USERNAME_MAX_LENGTH, checkUsername } from './auth.js'
 export const PROFILE_TIMEOUT_MS = 15000
 
 // Loads the profile. Returns { username, joinedAt, points, finds, hidden,
-// rank }: rank is null with no finds yet (you're not on the board), or if
+// rank, lastFind }: lastFind is null with no finds, else { foundAt, cache }
+// (cache is { id, title, location_name }, or null if it was taken down);
+// rank is null with no finds yet (you're not on the board), or if
 // the leaderboard couldn't load (the rest of the page still shows). Throws
 // if the rest fails or takes longer than timeoutMs.
 export async function loadProfile(supabase, userId, timeoutMs = PROFILE_TIMEOUT_MS) {
   const [profileResult, findsResult, hiddenResult, rank] = await withTimeout(
     Promise.all([
       supabase.from('profiles').select('username, created_at').eq('id', userId).maybeSingle(),
-      supabase.from('finds').select('points').eq('finder_id', userId),
+      supabase
+        .from('finds')
+        .select('points, created_at, caches(id, title, location_name)')
+        .eq('finder_id', userId)
+        .order('created_at', { ascending: false }),
       supabase.from('caches').select('id', { count: 'exact', head: true }).eq('created_by', userId),
       loadRank(supabase),
     ]),
@@ -45,6 +54,7 @@ export async function loadProfile(supabase, userId, timeoutMs = PROFILE_TIMEOUT_
     finds: finds.length,
     hidden: Number(hiddenResult.count) || 0,
     rank,
+    lastFind: finds.length ? { foundAt: finds[0].created_at ?? null, cache: finds[0].caches ?? null } : null,
   }
 }
 
@@ -127,12 +137,22 @@ export function statLabels({ points, finds, hidden }) {
   }
 }
 
-// The line under points: where you stand on the leaderboard, how to get on
-// it with no finds yet, or '' when you have finds but the leaderboard
+// The line under points: where you stand on the leaderboard, that you're
+// not on it yet (no finds), or '' when you have finds but the leaderboard
 // couldn't load.
 export function rankText({ rank, finds }) {
   if (rank) return `#${rank} on the leaderboard`
-  return finds === 0 ? 'Log a find to get on the leaderboard' : ''
+  return finds === 0 ? 'Not on the leaderboard yet' : ''
+}
+
+// "Nov 30" this year, "Nov 30, 2025" before (in the viewer's time zone), or
+// '' if unknown. now is for tests.
+export function findDateText(timestamp, now = new Date()) {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return ''
+  const options = date.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' }
+  return date.toLocaleDateString('en-US', options)
 }
 
 // True for the name the database gives an account made without one
