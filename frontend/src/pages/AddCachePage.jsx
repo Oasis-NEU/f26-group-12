@@ -479,12 +479,12 @@ function AddCachePage() {
                   to={`/caches/${waiting.latest.id}/place`}
                   variant="secondary"
                   fullWidth
-                  className="lg:w-auto lg:shrink-0"
+                  className="sm:w-fit sm:shrink-0"
                 >
                   Place it<span className="sr-only"> {waiting.latest.title}</span>
                 </Button>
               ) : (
-                <Button to="/my-caches" variant="secondary" fullWidth className="lg:w-auto lg:shrink-0">
+                <Button to="/my-caches" variant="secondary" fullWidth className="sm:w-fit sm:shrink-0">
                   See caches to place
                 </Button>
               )}

@@ -399,7 +399,7 @@ function PlaceCachePage() {
           </Button>
         }
       >
-        Your login ran out. Log in again, then drop the pin once more.
+        Your login ran out. Log in again, then set the pin once more.
       </StateMessage>
     )
   } else {

@@ -50,6 +50,12 @@ import { describeSaveError, formSnapshot, photoSnapshot, prepareCacheEdits } fro
 // with "Put it back on the map". Either change saves straight away, so the
 // section then says it's done, with a quiet "Back to My caches".
 //
+// A cache that has a slip but isn't placed yet (Hide a cache step 1) gets
+// the same form without "Where is it?", the photo, the pill or "Take down
+// cache" (placing it, on Place your cache, adds the spot and the photo), so
+// a typo can be fixed before the slip is printed. A note at the top says
+// it isn't on the map yet, with "Place it".
+//
 // Unsaved changes: closing or reloading the tab asks first (the browser's
 // own "Leave site?"), and so does "Cancel", in the page ("Leave without
 // saving?"). The header's links can't be stopped yet: that needs the app's
@@ -613,7 +619,13 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
                   then place it at the spot.
                 </span>
               </p>
-              <Button to={`/caches/${cache.id}/place`} variant="secondary" fullWidth className="lg:w-auto lg:shrink-0">
+              {/* From tablets up it hugs its label, lined up with the words after the icon (18px + 8px). */}
+              <Button
+                to={`/caches/${cache.id}/place`}
+                variant="secondary"
+                fullWidth
+                className="sm:ml-6.5 sm:w-fit sm:shrink-0 lg:ml-0"
+              >
                 Place it
               </Button>
             </div>
