@@ -23,8 +23,9 @@ import { describeCacheStats } from './myCachesData.js'
 // pressed, from cache_secrets (only the hider can read it); the list itself
 // never selects it. "Hide a new cache" sits at the top.
 //
-// Finds and ratings aren't shown yet: the database only lets people read
-// their own finds, so they always came back empty (see myCachesData.js).
+// Under each name: its place, how many people found it and its average
+// rating ("Back Bay Fens · 3 finds · Rated 4.2 on average"), from the
+// my_cache_stats database function (see myCachesData.js).
 //
 // After "Save changes" on Edit cache, people land back here with a line
 // saying it saved; after taking a cache down or putting it back there and
@@ -70,7 +71,7 @@ const NOTICE_WORDS = {
 function MyCacheRow({ cache, slip, onPrint }) {
   const active = cache.is_active
   const errorId = `print-error-${cache.id}`
-  const place = describeCacheStats(cache)
+  const details = describeCacheStats(cache)
   return (
     <li className={`${CARD} flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-6`}>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -82,7 +83,7 @@ function MyCacheRow({ cache, slip, onPrint }) {
           </h2>
           <StatusTag active={active} />
         </div>
-        {place && <p className="mt-1 text-small text-text-secondary">{place}</p>}
+        {details && <p className="mt-1 text-small text-text-secondary">{details}</p>}
         {/* Always on the page (empty until it fails), so screen readers
             read the problem out the moment it appears. */}
         <div role="alert">

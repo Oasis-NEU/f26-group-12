@@ -5,8 +5,10 @@ import {
   checkSecretCode,
   describeLogFindError,
   logFind,
+  LogFindRefused,
   normalizeSecretCode,
   pointsText,
+  readLogFindAnswer,
   saveFindNotes,
 } from '../src/lib/logFind.js'
 
@@ -45,18 +47,71 @@ test('points earned read naturally', () => {
   assert.equal(pointsText(4), '+4 points')
 })
 
-test('logFind sends the tidied code, and leaves out an empty rating or note', async () => {
+function fakeLogFind(data) {
   const calls = []
-  const fake = {
-    rpc: async (name, args) => {
-      calls.push([name, args])
-      return { data: 7, error: null }
+  return {
+    calls,
+    client: {
+      rpc: async (name, args) => {
+        calls.push([name, args])
+        return { data, error: null }
+      },
     },
   }
-  assert.equal(await logFind(fake, { cacheId: 'c1', code: 'qdr mx4', rating: 0, note: '  ' }), 7)
+}
+
+test('logFind sends the tidied code, and leaves out an empty rating or note', async () => {
+  const { calls, client } = fakeLogFind({ status: 'found', find_id: 7, points: 3 })
+  assert.deepEqual(await logFind(client, { cacheId: 'c1', code: 'qdr mx4', rating: 0, note: '  ' }), {
+    findId: 7,
+    points: 3,
+  })
   assert.deepEqual(calls, [
     ['log_find', { p_cache_id: 'c1', p_secret_code: 'QDRMX4', p_rating: null, p_journal_note: null }],
   ])
+})
+
+test('logFind still understands the old answer (just the id)', async () => {
+  const { client } = fakeLogFind(7)
+  assert.deepEqual(await logFind(client, { cacheId: 'c1', code: 'QDRMX4', rating: 0, note: '' }), {
+    findId: 7,
+    points: null,
+  })
+})
+
+test('a wrong code is a "wrong-code", with a warning once 3 tries or fewer are left', async () => {
+  const send = (data) => logFind(fakeLogFind(data).client, { cacheId: 'c1', code: 'QDRMX4', rating: 0, note: '' })
+  const plenty = await send({ status: 'wrong-code', tries_left: 7 }).catch((error) => error)
+  assert.ok(plenty instanceof LogFindRefused)
+  assert.deepEqual(describeLogFindError(plenty), {
+    kind: 'wrong-code',
+    message: 'That code doesn’t match. Check the slip inside the cache and try again.',
+  })
+  const few = await send({ status: 'wrong-code', tries_left: 1 }).catch((error) => error)
+  assert.match(describeLogFindError(few).message, /You have 1 more try this hour\.$/)
+  const last = await send({ status: 'wrong-code', tries_left: 0 }).catch((error) => error)
+  assert.match(describeLogFindError(last).message, /locked for up to an hour/)
+  assert.equal(describeLogFindError(last).kind, 'wrong-code')
+})
+
+test('too many wrong codes says when to try again', async () => {
+  const error = await logFind(fakeLogFind({ status: 'too-many-tries', retry_at: '2026-12-02T21:15:00Z' }).client, {
+    cacheId: 'c1',
+    code: 'QDRMX4',
+    rating: 0,
+    note: '',
+  }).catch((caught) => caught)
+  const { kind, message } = describeLogFindError(error)
+  assert.equal(kind, 'too-many')
+  assert.match(message, /^That’s 10 wrong codes for this cache in the last hour/)
+  assert.match(message, /Try again at \d{1,2}:\d{2}\s?[AP]M\.$/)
+  const noTime = describeLogFindError(new LogFindRefused('too-many-tries'))
+  assert.match(noTime.message, /Try again in an hour\.$/)
+})
+
+test('an answer log_find never gives is an error, not a find', () => {
+  assert.throws(() => readLogFindAnswer({ status: 'something-else' }))
+  assert.throws(() => readLogFindAnswer(null))
 })
 
 test('the log-a-find route is recognised for the layout', () => {

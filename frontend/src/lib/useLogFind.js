@@ -72,8 +72,8 @@ export function useLogFind(cacheId) {
     existingFind: current?.find ?? null,
     isHider: Boolean(userId && current?.cache?.created_by === userId),
     retry: () => setRetryCount((count) => count + 1),
-    // Their points after logging (the sum of the difficulty of every cache
-    // they've found). null if it couldn't load; the page just leaves it out.
+    // Their points after logging (the points stored on all their finds,
+    // added up). null if it couldn't load; the page just leaves it out.
     loadPoints: () =>
       loadAccountSummary(supabase, userId).then(
         (summary) => summary.points,

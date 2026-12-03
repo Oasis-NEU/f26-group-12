@@ -313,11 +313,13 @@ function JournalNotes({ cacheId, userId }) {
 const RISE_IN =
   'transition-[opacity,translate] delay-100 duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0'
 
-function FindLogged({ cache, cacheId, userId, totalPoints }) {
+function FindLogged({ cache, cacheId, userId, earnedPoints, totalPoints }) {
   useEffect(() => {
     document.getElementById(HEADING_ID)?.focus()
   }, [])
-  const earned = Math.min(5, Math.max(1, Math.round(Number(cache.difficulty)) || 1))
+  // What log_find stored on the find (its cache's difficulty at that
+  // moment), or the difficulty the page loaded if it didn't say.
+  const earned = Math.min(5, Math.max(1, Math.round(Number(earnedPoints ?? cache.difficulty)) || 1))
   // log_find doesn't send back the find's time; it was just now.
   const [foundOn] = useState(() => formatFoundDate(new Date().toISOString()))
 
@@ -360,8 +362,9 @@ function FindLogged({ cache, cacheId, userId, totalPoints }) {
   )
 }
 
-// The form at the cache: just the secret code. onResult() after the find is
-// saved, or onResult({ kind }) when log_find says it can't be logged (see
+// The form at the cache: just the secret code. onResult({ points }) after
+// the find is saved (the points it earned, or null if log_find didn't
+// say), or onResult({ kind }) when log_find says it can't be logged (see
 // describeLogFindError).
 function LogFindForm({ cache, cacheId, onResult }) {
   // Starts from the code they typed before their login ran out, if any.
@@ -409,13 +412,13 @@ function LogFindForm({ cache, cacheId, onResult }) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), LOG_TIMEOUT_MS)
     try {
-      await logFind(supabase, { cacheId, code, rating: 0, note: '', signal: controller.signal })
+      const { points } = await logFind(supabase, { cacheId, code, rating: 0, note: '', signal: controller.signal })
       clearDraft(cacheId)
-      onResult({})
+      onResult({ points })
     } catch (error) {
       setSubmitting(false)
       const { kind, message } = describeLogFindError(error)
-      if (kind === 'wrong-code') {
+      if (kind === 'wrong-code' || kind === 'too-many') {
         // Stay on this page, under the code box, keeping what they typed.
         pointAtCode(message)
       } else if (kind === 'signed-out') {
@@ -494,7 +497,7 @@ function LogFindPage() {
   const { cacheId } = useParams()
   const detail = useLogFind(cacheId)
   const { openLogin } = useLoginDialog()
-  // What happened when they pressed "Log find": { kind: 'logged' }, or the
+  // What happened when they pressed "Log find": { kind: 'logged', points }, or the
   // reason log_find gave ({ kind: 'already-found' | 'hider' | 'inactive' |
   // 'signed-out' }). null before then.
   const [outcome, setOutcome] = useState(null)
@@ -515,7 +518,7 @@ function LogFindPage() {
     // got lost (e.g. a dropped signal). That's a success.
     const lostAnswer = result.kind === 'already-found' && !detail.existingFind
     if (!result.kind || lostAnswer) {
-      setOutcome({ kind: 'logged' })
+      setOutcome({ kind: 'logged', points: result.points ?? null })
       detail.loadPoints().then(setTotalPoints)
       return
     }
@@ -567,7 +570,13 @@ function LogFindPage() {
   } else if (kind === 'logged') {
     title = 'Find logged!'
     content = (
-      <FindLogged cache={cache} cacheId={cacheId} userId={detail.userId} totalPoints={totalPoints} />
+      <FindLogged
+        cache={cache}
+        cacheId={cacheId}
+        userId={detail.userId}
+        earnedPoints={outcome.points}
+        totalPoints={totalPoints}
+      />
     )
   } else if (kind === 'signed-out') {
     title = 'Log in again'

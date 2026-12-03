@@ -68,12 +68,16 @@ export async function createCache(supabase, values, signal) {
   return { cacheId: data.cache_id, secretCode: data.secret_code }
 }
 
-// What a create_cache error means for the page: signed-out, timeout,
-// network or other (each with the message to show).
+// What a create_cache error means for the page: signed-out, limit (10 new
+// caches a day per person), timeout, network or other (each with the
+// message to show).
 export function describeCreateError(error) {
   const message = String(error?.message ?? '')
   if (/logged in/i.test(message) || error?.code === 'PGRST301' || error?.status === 401) {
     return { kind: 'signed-out', message: 'Your login ran out. Log in again to hide this cache.' }
+  }
+  if (/caches a day/i.test(message)) {
+    return { kind: 'limit', message: 'You can hide up to 10 caches a day. Try again tomorrow.' }
   }
   if (error?.name === 'AbortError' || /abort/i.test(message)) {
     // It may still have saved, so don't invite a second, duplicate cache.

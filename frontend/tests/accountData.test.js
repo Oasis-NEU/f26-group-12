@@ -22,18 +22,20 @@ function createSupabaseStub(resultsByTable) {
   }
 }
 
-test('loadAccountSummary returns the username and points from found cache difficulty', async () => {
+test('loadAccountSummary adds up the points stored on each find', async () => {
   const { calls, client } = createSupabaseStub({
     profiles: { data: { username: 'the_real_husky_hunter' }, error: null },
     finds: {
-      data: [{ caches: { difficulty: 3 } }, { caches: { difficulty: 1 } }, { caches: null }],
+      // The third is a find of a cache taken down since: it still counts.
+      data: [{ points: 3 }, { points: 1 }, { points: 2 }],
       error: null,
     },
   })
 
   const summary = await loadAccountSummary(client, 'user-1')
 
-  assert.deepEqual(summary, { username: 'the_real_husky_hunter', points: 4 })
+  assert.deepEqual(summary, { username: 'the_real_husky_hunter', points: 6 })
+  assert.ok(calls.some((call) => call[0] === 'select' && call[1] === 'finds' && call[2] === 'points'))
   assert.ok(calls.some((call) => call[0] === 'eq' && call[1] === 'finds' && call[2] === 'finder_id'))
 })
 

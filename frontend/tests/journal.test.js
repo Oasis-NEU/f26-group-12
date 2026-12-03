@@ -103,9 +103,13 @@ test('a rating that changed no row, errored, or is out of range counts as not sa
   assert.equal(calls.length, 0)
 })
 
-test('points are the found caches’ difficulties added up', () => {
-  const finds = [{ cache: { difficulty: 2 } }, { cache: { difficulty: 1 } }, { cache: null }]
-  assert.deepEqual(journalTotals(finds), { points: 3, found: 3 })
+test('points are the points stored on each find added up, taken-down caches too', () => {
+  const finds = [
+    { points: 2, cache: { difficulty: 5 } },
+    { points: 1, cache: { difficulty: 1 } },
+    { points: 4, cache: null },
+  ]
+  assert.deepEqual(journalTotals(finds), { points: 7, found: 3 })
   assert.deepEqual(journalTotals([]), { points: 0, found: 0 })
 })
 

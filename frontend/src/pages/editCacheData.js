@@ -5,7 +5,7 @@ import { MAX_HINTS } from '../lib/hideCache.js'
 // them.
 
 const EDIT_CACHE_COLUMNS =
-  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,created_by'
+  'id,title,description,location_name,difficulty,latitude,longitude,is_active,created_by'
 
 export async function loadCacheForEdit(supabase, cacheId) {
   const { data: cache, error } = await supabase
@@ -102,9 +102,9 @@ export function formSnapshot(form) {
   ])
 }
 
-// Thrown when an update comes back with no rows changed. The database (RLS)
-// doesn't send an error when it blocks an update: it just changes nothing,
-// so without this the page would say "saved" when nothing was.
+// Thrown when a save changed nothing. The database (RLS) doesn't send an
+// error when it blocks an update: it just changes nothing, so without this
+// the page would say "saved" when nothing was.
 export class NothingSavedError extends Error {
   constructor() {
     super('Nothing was saved.')
@@ -134,78 +134,34 @@ async function updateCacheRow(supabase, cacheId, values, signal) {
   }
 }
 
-// Saves the form: the caches row first, then the hints.
-//
-// The hints are written one step at a time, using only what the database
-// lets the hider do on the hints table: add a hint, remove a hint, and
-// change a hint's text (not its cache). So instead of one "upsert", it:
-//   1. reads which hint numbers (hint_order) the cache has now,
-//   2. changes the text of the ones that are still there,
-//   3. adds the new ones,
-//   4. removes the ones past the new last hint.
-//
-// The cache row goes first, so if the person isn't allowed to change this
-// cache it stops before touching any hint. These are separate requests, so
-// they can't all succeed or fail together (that needs a database function,
-// planned as an update_cache RPC on its own branch): if the signal drops
-// halfway, some of it may have saved. Saving again is safe, because it
-// writes the same thing and finishes the rest.
+// Saves the form with the update_cache database function
+// (supabase/changes/2026-12-02_data-fixes.sql): the cache's details and its
+// hints together, all or nothing, so a dropped signal can't leave half of
+// it saved. It runs with the hider's own permissions, and says "Nothing was
+// saved." when the cache isn't theirs (the rules let nothing through, which
+// on its own wouldn't be an error). Saving again is always safe.
 //
 // signal (optional, from an AbortController) lets the page stop waiting
 // after SAVE_TIMEOUT_MS (shared with Hide a cache, in lib/hideCache.js).
 export async function saveCacheEdits(supabase, cacheId, values, hints, signal) {
-  await updateCacheRow(supabase, cacheId, values, signal)
-
-  // 1. The hint numbers already saved, e.g. [1, 2, 3].
-  const { data: existingRows, error: readError } = await withSignal(
-    supabase.from('hints').select('hint_order').eq('cache_id', cacheId),
+  const { error } = await withSignal(
+    supabase.rpc('update_cache', {
+      p_cache_id: cacheId,
+      p_title: values.title,
+      p_latitude: values.latitude,
+      p_longitude: values.longitude,
+      p_difficulty: values.difficulty,
+      p_description: values.description,
+      p_location_name: values.location_name,
+      p_hints: hints,
+    }),
     signal,
   )
-  if (readError) {
-    throw readError
-  }
-  const existing = new Set((existingRows ?? []).map((row) => row.hint_order))
-
-  // 2 and 3. Hints are numbered 1, 2, 3 in order.
-  const newRows = []
-  for (const [index, hintText] of hints.entries()) {
-    const hintOrder = index + 1
-    if (!existing.has(hintOrder)) {
-      newRows.push({ cache_id: cacheId, hint_order: hintOrder, hint_text: hintText })
-      continue
-    }
-    const { data, error } = await withSignal(
-      supabase
-        .from('hints')
-        .update({ hint_text: hintText })
-        .eq('cache_id', cacheId)
-        .eq('hint_order', hintOrder)
-        .select('hint_order'),
-      signal,
-    )
-    if (error) {
-      throw error
-    }
-    if (!data || data.length === 0) {
+  if (error) {
+    if (/nothing was saved/i.test(String(error.message ?? ''))) {
       throw new NothingSavedError()
     }
-  }
-
-  if (newRows.length > 0) {
-    const { error } = await withSignal(supabase.from('hints').insert(newRows), signal)
-    if (error) {
-      throw error
-    }
-  }
-
-  // 4. Remove hints past the new last one (e.g. the person cleared hint 3).
-  // Removing nothing is fine: most saves don't drop a hint.
-  const { error: deleteError } = await withSignal(
-    supabase.from('hints').delete().eq('cache_id', cacheId).gt('hint_order', hints.length),
-    signal,
-  )
-  if (deleteError) {
-    throw deleteError
+    throw error
   }
 }
 
