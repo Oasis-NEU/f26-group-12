@@ -305,15 +305,19 @@ function RemovedRow({ cache, change, restored, onPutBack }) {
   )
 }
 
-// A group's heading, with how many caches are in it after the words
-// (screen readers hear "On the map, 2 caches").
+// A group's heading, with how many caches are in it in a small grey pill
+// after the words (fully round and Tag text, like the status pill, so it
+// reads as a count, not a stray digit). Screen readers hear "On the map,
+// 2 caches".
 function GroupHeading({ id, title, count }) {
   return (
-    <h2 id={id} className="text-heading text-text-primary">
+    <h2 id={id} className="flex items-center gap-2 text-heading text-text-primary">
       {title}
-      <span className="sr-only">,</span>{' '}
-      <span className="font-normal tabular-nums text-text-secondary">{count}</span>
-      <span className="sr-only"> {count === 1 ? 'cache' : 'caches'}</span>
+      <span className="sr-only">,</span>
+      <span className="inline-flex min-w-6 justify-center rounded-full bg-bg-subtle px-2 py-0.5 text-tag tabular-nums text-text-secondary">
+        {count}
+        <span className="sr-only">&nbsp;{count === 1 ? 'cache' : 'caches'}</span>
+      </span>
     </h2>
   )
 }
