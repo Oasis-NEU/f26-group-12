@@ -103,11 +103,11 @@ export function formSnapshot(form) {
 }
 
 // The photo field (usePhotoField) as one value, for telling whether it has
-// changed: null, the saved or checked photo's path, or "new" for one chosen
-// but not checked yet (or refused).
+// changed: null, the saved or uploaded photo's path, or "new" for one chosen
+// but not uploaded yet.
 export function photoSnapshot(photo) {
   if (!photo) return null
-  return photo.kind === 'new' || photo.kind === 'refused' ? 'new' : photo.path
+  return photo.kind === 'new' ? 'new' : photo.path
 }
 
 // Thrown when a save changed nothing. The database (RLS) doesn't send an
@@ -150,7 +150,7 @@ async function updateCacheRow(supabase, cacheId, values, signal) {
 // on its own wouldn't be an error). Saving again is always safe.
 //
 // The photo is only changed when values.change_image is true: then it's set
-// to values.image (a checked photo's path from checkPhoto in
+// to values.image (an uploaded photo's path from uploadPhoto in
 // lib/cachePhoto.js), or removed when that's null.
 //
 // signal (optional, from an AbortController) lets the page stop waiting

@@ -1,35 +1,35 @@
-// Cache photos: getting a photo ready on the device, having it checked, and
+// Cache photos: getting a photo ready on the device, uploading it, and
 // turning what's saved in caches.image into a link to show.
 //
 // How a photo gets onto a cache:
 //   1. preparePhoto shrinks the chosen file on this device and saves it again
 //      as two JPEGs (1600px for the cache page, 800px for cards). Saving it
 //      again drops everything but the picture, including where it was taken.
-//   2. checkPhoto sends both to the check-cache-photo Edge Function
-//      (supabase/functions/check-cache-photo), which has Claude check the
-//      photo is OK to show and only then saves it to the cache-photos
-//      bucket. It answers with the photo's path, "<user id>/<photo id>.jpg".
+//   2. uploadPhoto puts both in the public cache-photos bucket, in the
+//      hider's own folder: "<user id>/<photo id>.jpg" and
+//      "<user id>/<photo id>-thumb.jpg". Photos aren't checked or reviewed
+//      (decided 2026-12-03, for Demo Day).
 //   3. That path goes in caches.image (create_cache or update_cache). The
 //      database only accepts a path that's in the bucket, in the hider's own
-//      folder (supabase/changes/2026-12-03_cache-photos.sql).
+//      folder (supabase/changes/2026-12-03_cache-photos.sql and
+//      2026-12-03_cache-photos-no-check.sql).
 //
 // caches.image is a path, not a link, so it can't point anywhere else:
 // cachePhotoUrl turns it into one, and ignores anything it doesn't expect.
 
 export const PHOTO_BUCKET = 'cache-photos'
-// The check can take a while on a weak signal (it uploads the photo and
-// waits for Claude), so it gets longer than a save.
-export const PHOTO_TIMEOUT_MS = 45000
+// Uploading can take a while on a weak signal, so it gets longer than a save.
+export const PHOTO_TIMEOUT_MS = 30000
 // Files bigger than this aren't opened at all (phone photos are 2–12 MB).
 export const MAX_INPUT_BYTES = 30 * 1024 * 1024
-// The two copies made, and the most each may weigh (the Edge Function's
-// limits, in supabase/functions/check-cache-photo/rules.ts).
+// The two copies made, and the most each may weigh (the bucket takes at
+// most 2 MB a file).
 export const PHOTO_SIZES = {
   full: { maxSide: 1600, qualities: [0.82, 0.72, 0.6], maxBytes: 2 * 1024 * 1024 },
   thumb: { maxSide: 800, qualities: [0.78, 0.68, 0.55], maxBytes: 400 * 1024 },
 }
 
-// A checked photo in the bucket, and a photo that ships with the site.
+// A photo in the bucket, and a photo that ships with the site.
 const STORAGE_PHOTO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/
 const SITE_PHOTO = /^\/assets\/[a-z0-9-]+\.(jpe?g|png|webp)$/
 
@@ -37,7 +37,7 @@ export function isStoragePhoto(image) {
   return typeof image === 'string' && STORAGE_PHOTO.test(image)
 }
 
-// The small copy saved next to a checked photo.
+// The small copy saved next to a photo.
 export function thumbPath(path) {
   return path.replace(/\.jpg$/, '-thumb.jpg')
 }
@@ -62,14 +62,13 @@ export class PhotoError extends Error {
   }
 }
 
-// What the check said, when it didn't come back OK. kind: refused,
-// daily-limit, signed-out, too-big, network, timeout or unavailable.
-export class PhotoCheckError extends Error {
-  constructor(kind, reason = null) {
-    super(`photo check: ${kind}`)
-    this.name = 'PhotoCheckError'
+// An upload that didn't work. kind: signed-out, too-big, network, timeout
+// or unavailable.
+export class PhotoUploadError extends Error {
+  constructor(kind) {
+    super(`photo upload: ${kind}`)
+    this.name = 'PhotoUploadError'
     this.kind = kind
-    this.reason = reason
   }
 }
 
@@ -139,39 +138,59 @@ export async function preparePhoto(file) {
   }
 }
 
-// Sends the prepared photo to be checked. Returns the saved photo's path
-// (for caches.image), or throws a PhotoCheckError. signal (from an
-// AbortController) lets the page stop waiting after PHOTO_TIMEOUT_MS.
-export async function checkPhoto(supabase, prepared, signal) {
-  const body = new FormData()
-  body.append('photo', prepared.full, 'photo.jpg')
-  body.append('thumb', prepared.thumb, 'thumb.jpg')
-  const { data, error } = await supabase.functions.invoke('check-cache-photo', { body, signal })
-  if (error) {
-    if (error.name === 'FunctionsFetchError') {
-      const aborted = error.context?.name === 'AbortError' || signal?.aborted
-      throw new PhotoCheckError(aborted ? 'timeout' : 'network')
-    }
-    let answer = null
-    try {
-      answer = await error.context?.json?.()
-    } catch {
-      // Not JSON (a gateway error, say).
-    }
-    const status = error.context?.status
-    const kind = ['daily-limit', 'signed-out', 'too-big'].includes(answer?.reason)
-      ? answer.reason
-      : status === 401
-        ? 'signed-out'
-        : 'unavailable'
-    throw new PhotoCheckError(kind)
-  }
-  if (data?.status === 'refused') throw new PhotoCheckError('refused', data.reason ?? null)
-  if (data?.status !== 'ok' || !isStoragePhoto(data.path)) throw new PhotoCheckError('unavailable')
-  return data.path
+// What a storage error means. Storage errors carry the HTTP status as
+// statusCode (a string) or status.
+function uploadErrorKind(error) {
+  const status = Number(error?.statusCode ?? error?.status ?? 0)
+  const message = String(error?.message ?? '')
+  if (status === 413 || /maximum allowed size|too large/i.test(message)) return 'too-big'
+  if (status === 401 || /jwt|not authorized|unauthorized/i.test(message)) return 'signed-out'
+  if (error?.name === 'StorageUnknownError' || /failed to fetch|network/i.test(message)) return 'network'
+  return 'unavailable'
 }
 
-// The message to show under the photo for a PhotoError or PhotoCheckError.
+// Uploads the prepared photo (both copies) to the hider's folder. Returns
+// the photo's path, for caches.image, or throws a PhotoUploadError. Gives up
+// after timeoutMs (uploads can't be cancelled, so a very slow one may still
+// finish later and just sit unused). makeId is only passed in by tests.
+export async function uploadPhoto(
+  supabase,
+  prepared,
+  { timeoutMs = PHOTO_TIMEOUT_MS, makeId = () => crypto.randomUUID() } = {},
+) {
+  const { data } = await supabase.auth.getSession()
+  const userId = data?.session?.user?.id
+  if (!userId) throw new PhotoUploadError('signed-out')
+
+  const path = `${userId}/${makeId()}.jpg`
+  const options = { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false }
+  const bucket = supabase.storage.from(PHOTO_BUCKET)
+  let timer
+  const tooSlow = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new PhotoUploadError('timeout')), timeoutMs)
+  })
+  try {
+    const upload = async () => {
+      const saved = await bucket.upload(path, prepared.full, options)
+      if (saved.error) throw new PhotoUploadError(uploadErrorKind(saved.error))
+      const savedThumb = await bucket.upload(thumbPath(path), prepared.thumb, options)
+      if (savedThumb.error) {
+        // Don't leave half a photo behind.
+        await bucket.remove([path]).catch(() => {})
+        throw new PhotoUploadError(uploadErrorKind(savedThumb.error))
+      }
+      return path
+    }
+    return await Promise.race([upload(), tooSlow])
+  } catch (error) {
+    if (error instanceof PhotoUploadError) throw error
+    throw new PhotoUploadError(uploadErrorKind(error))
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// The message to show under the photo for a PhotoError or PhotoUploadError.
 export function describePhotoError(error) {
   switch (error?.kind) {
     case 'not-image':
@@ -180,22 +199,18 @@ export function describePhotoError(error) {
       return 'That photo couldn’t be opened in this browser. Try a JPEG or PNG.'
     case 'too-big':
       return 'That photo is too big. Choose one under 30 MB.'
-    case 'refused':
-      return 'This photo can’t be shown on HuskyCache. Nothing’s been saved yet: choose another photo, or remove this one.'
-    case 'daily-limit':
-      return 'You’ve used today’s 20 photo checks. Try again tomorrow, or remove the photo to save without it.'
     case 'signed-out':
       return 'Your login ran out. Log in again to add this photo.'
     case 'timeout':
-      return 'Checking the photo is taking a while. Try again, or save without a photo.'
+      return 'Uploading the photo is taking a while. Try again, or remove it to save without a photo.'
     case 'network':
       return 'HuskyCache couldn’t be reached. Check your connection and try again.'
     default:
-      return 'Photos can’t be checked right now. Try again in a moment, or save without a photo.'
+      return 'The photo couldn’t be uploaded. Try again in a moment, or remove it to save without a photo.'
   }
 }
 
-// Deletes a checked photo and its small copy from the bucket, once no cache
+// Deletes a photo and its small copy from the bucket, once no cache
 // uses it (after Edit cache replaced or removed it). Best effort: if it
 // fails, the files just stay unused.
 export async function removeCachePhoto(supabase, path) {

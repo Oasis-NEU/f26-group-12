@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { checkPhoto, removeCachePhoto } from './cachePhoto.js'
+import { removeCachePhoto, uploadPhoto } from './cachePhoto.js'
 import { bringBackCache, loadCacheForEdit, saveCacheEdits, takeDownCache } from '../pages/editCacheData.js'
 import { supabase } from './supabaseClient.js'
 
@@ -7,7 +7,7 @@ import { supabase } from './supabaseClient.js'
 //   - who's signed in (signed out, the page opens the login dialog)
 //   - the cache, its hints and its secret code (the code only comes back
 //     for the person who hid it; RLS hides it from everyone else)
-// plus save(), takeDown() and bringBack(), and for the photo, checkPhoto()
+// plus save(), takeDown() and bringBack(), and for the photo, uploadPhoto()
 // and removePhoto(). The queries live in pages/editCacheData.js and
 // lib/cachePhoto.js.
 //
@@ -64,8 +64,8 @@ export function useEditCache(cacheId) {
     (values, hints, signal) => saveCacheEdits(supabase, cacheId, values, hints, signal),
     [cacheId],
   )
-  // Has a new photo checked (and saved to storage); returns its path.
-  const checkNewPhoto = useCallback((prepared, signal) => checkPhoto(supabase, prepared, signal), [])
+  // Uploads a new photo to the hider's folder; returns its path.
+  const uploadNewPhoto = useCallback((prepared) => uploadPhoto(supabase, prepared), [])
   // Deletes a photo the cache no longer uses (best effort).
   const removePhoto = useCallback((path) => removeCachePhoto(supabase, path), [])
   const takeDown = useCallback(() => takeDownCache(supabase, cacheId), [cacheId])
@@ -81,7 +81,7 @@ export function useEditCache(cacheId) {
     data: current ? result.data : null,
     retry,
     save,
-    checkPhoto: checkNewPhoto,
+    uploadPhoto: uploadNewPhoto,
     removePhoto,
     takeDown,
     bringBack,

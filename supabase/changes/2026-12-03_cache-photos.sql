@@ -2,13 +2,12 @@
 -- Function can write to (after Claude has checked the photo), and rules so a
 -- cache can only show a checked photo from its own hider's folder.
 --
--- NOT APPLIED YET. Run ONCE, right after the feature/cache-photos pull
--- request is merged, and deploy the Edge Function
--- (supabase/functions/check-cache-photo) at the same time: Supabase
--- dashboard -> SQL Editor -> New query -> paste this whole file -> Run. It
--- runs as one transaction, so if anything fails, nothing changes. When it's
--- done, change the line above to "ALREADY APPLIED to the live database on
--- <date>. Don't run it again."
+-- ALREADY APPLIED to the live database on 2026-12-03. Don't run it again.
+--
+-- The check-cache-photo Edge Function it describes was dropped the same day
+-- (it needed paid API credits) and never deployed. Photos are now uploaded
+-- straight from the browser, with no check: see
+-- 2026-12-03_cache-photos-no-check.sql, which also removes photo_checks.
 --
 -- What this does, in plain language:
 --

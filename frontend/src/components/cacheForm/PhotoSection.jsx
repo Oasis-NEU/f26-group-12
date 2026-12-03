@@ -45,7 +45,7 @@ function PhotoPreview({ src }) {
 // cache's photo as saved, so "Put the old photo back" can restore it.
 //
 // The chosen file is shrunk on this device straight away (a moment), and
-// checked when the form is saved.
+// uploaded when the form is saved.
 function PhotoSection({ field, busy = false, savedPath = null }) {
   const messageId = useId()
   const input = useRef(null)
@@ -105,9 +105,9 @@ function PhotoSection({ field, busy = false, savedPath = null }) {
 
   const help = photo
     ? photo.kind === 'new'
-      ? 'Show the area, not the hiding spot. It’s checked when you save, before anyone sees it.'
+      ? 'Show the area, not the hiding spot. It’s uploaded when you save.'
       : null
-    : 'Show the area around the cache, not the hiding spot. Photos are checked before anyone sees them, and the location saved in them is removed.'
+    : 'Show the area around the cache, not the hiding spot. The location saved in the photo is removed before it’s uploaded.'
 
   // Quiet buttons (no outline; Subtle fill on hover), after Secondary
   // "Change photo". 48px on phones, like the rest of the form; 40px on

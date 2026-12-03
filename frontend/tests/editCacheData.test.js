@@ -179,10 +179,8 @@ test('saveCacheEdits changes or removes the photo only when asked', async () => 
 test('photoSnapshot tells whether the photo changed', () => {
   assert.equal(photoSnapshot(null), null)
   assert.equal(photoSnapshot({ kind: 'saved', path: 'a/b.jpg' }), 'a/b.jpg')
-  assert.equal(photoSnapshot({ kind: 'checked', path: 'a/c.jpg' }), 'a/c.jpg')
+  assert.equal(photoSnapshot({ kind: 'uploaded', path: 'a/c.jpg' }), 'a/c.jpg')
   assert.equal(photoSnapshot({ kind: 'new' }), 'new')
-  // A refused photo still counts as a change (it has to be changed or removed).
-  assert.equal(photoSnapshot({ kind: 'refused' }), 'new')
 })
 
 test('saveCacheEdits sends no hints as an empty list', async () => {

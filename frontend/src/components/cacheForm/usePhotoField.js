@@ -4,18 +4,15 @@ import { describePhotoError, preparePhoto } from '../../lib/cachePhoto.js'
 // The cache form's photo (Hide a cache and Edit cache), with PhotoSection.
 //
 // photo is one of:
-//   null                                        no photo
-//   { kind: 'new', full, thumb, previewUrl }    chosen and shrunk here, not
-//                                               checked yet
-//   { kind: 'refused', full, thumb, previewUrl } the check said no: shown
-//                                               until it's changed or
-//                                               removed, and never sent again
-//   { kind: 'checked', path, previewUrl }       checked and saved to storage,
-//                                               but the cache isn't saved yet
-//                                               (so trying again doesn't
-//                                               check it twice)
-//   { kind: 'saved', path }                     the cache's photo as it is
-//                                               (Edit cache)
+//   null                                      no photo
+//   { kind: 'new', full, thumb, previewUrl }  chosen and shrunk here, not
+//                                             uploaded yet
+//   { kind: 'uploaded', path, previewUrl }    uploaded to storage, but the
+//                                             cache isn't saved yet (so
+//                                             trying again doesn't upload
+//                                             it twice)
+//   { kind: 'saved', path }                   the cache's photo as it is
+//                                             (Edit cache)
 // full and thumb are the JPEG Blobs from preparePhoto; previewUrl shows the
 // shrunk copy on this device, and is freed once it's no longer shown.
 //
@@ -73,15 +70,9 @@ export function usePhotoField(initial = null) {
     }
   }
 
-  // The new photo passed the check and is saved at path.
-  function markChecked(path) {
-    replace({ kind: 'checked', path, previewUrl: current.current?.previewUrl })
-  }
-
-  // The check said no. It stays on screen (with the error) but can't be sent
-  // again, so it doesn't use up another of the day's checks.
-  function markRefused() {
-    replace({ ...current.current, kind: 'refused' })
+  // The new photo is uploaded, at path.
+  function markUploaded(path) {
+    replace({ kind: 'uploaded', path, previewUrl: current.current?.previewUrl })
   }
 
   // No photo, or (Edit cache) back to a given one.
@@ -92,5 +83,5 @@ export function usePhotoField(initial = null) {
     replace(next)
   }
 
-  return { photo, preparing, error, setError, choose, markChecked, markRefused, remove: () => reset(null), reset }
+  return { photo, preparing, error, setError, choose, markUploaded, remove: () => reset(null), reset }
 }

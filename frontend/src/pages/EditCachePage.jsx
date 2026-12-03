@@ -25,7 +25,7 @@ import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import StatusTag from '../components/StatusTag.jsx'
 import TextField from '../components/TextField.jsx'
-import { PHOTO_TIMEOUT_MS, describePhotoError } from '../lib/cachePhoto.js'
+import { describePhotoError } from '../lib/cachePhoto.js'
 import { SAVE_TIMEOUT_MS, TITLE_MAX_LENGTH } from '../lib/hideCache.js'
 import { useEditCache } from '../lib/useEditCache.js'
 import { describeSaveError, formSnapshot, photoSnapshot, prepareCacheEdits } from './editCacheData.js'
@@ -36,7 +36,7 @@ import { describeSaveError, formSnapshot, photoSnapshot, prepareCacheEdits } fro
 // The hider changes where their cache is, what it's called, its
 // description, difficulty, photo and hints, using the same form pieces as
 // Hide a cache (components/cacheForm/), so the two pages always match. A
-// new photo is checked first when saving (lib/cachePhoto.js), and the old
+// new photo is uploaded first when saving (lib/cachePhoto.js), and the old
 // one is deleted once the cache no longer uses it. The heading
 // names the cache, with the same Active / Taken down pill as My caches. The
 // secret code is shown locked: it's already printed on the slip inside the
@@ -392,8 +392,8 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
   const [baseline, setBaseline] = useState(() => formSnapshot(form))
   const [problems, setProblems] = useState({})
   const [saving, setSaving] = useState(false)
-  // Part of saving: a new photo is being checked first.
-  const [checkingPhoto, setCheckingPhoto] = useState(false)
+  // Part of saving: a new photo is being uploaded first.
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [saveError, setSaveError] = useState('')
   // The photo, as the cache has it now, and as the form has it.
   const [startPhoto] = useState(() => cache.image ?? null)
@@ -496,12 +496,6 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
       return
     }
     setProblems({})
-    // A refused photo is never sent again: it has to be changed or removed.
-    if (photoField.photo?.kind === 'refused') {
-      photoField.setError(describePhotoError({ kind: 'refused' }))
-      focusLater(PHOTO_BUTTON_ID)
-      return
-    }
     if (photoField.preparing) {
       photoField.setError('The photo is still getting ready. Try again in a moment.')
       focusLater(PHOTO_BUTTON_ID)
@@ -509,20 +503,18 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
     }
     setSaving(true)
 
-    // A new photo is checked first (as on Hide a cache): if it can't be
-    // used, nothing is saved. Once checked it's kept, so trying again after
-    // a failed save doesn't check it twice.
+    // A new photo is uploaded first (as on Hide a cache): if it can't be,
+    // nothing is saved. Once uploaded it's kept, so trying again after a
+    // failed save doesn't upload it twice.
     const { photo } = photoField
     let image = photo?.kind === 'saved' ? photo.path : null
     if (photo?.kind === 'new') {
-      setCheckingPhoto(true)
+      setUploadingPhoto(true)
       photoField.setError('')
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), PHOTO_TIMEOUT_MS)
       try {
-        image = await edit.checkPhoto(photo, controller.signal)
+        image = await edit.uploadPhoto(photo)
         if (!mounted.current) return
-        photoField.markChecked(image)
+        photoField.markUploaded(image)
       } catch (error) {
         if (!mounted.current) return
         setSaving(false)
@@ -530,16 +522,14 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
           setSaveError('Your login ran out. Log in again, then save your changes.')
           openLogin({ task: 'save your changes', expired: true })
         } else {
-          if (error?.kind === 'refused') photoField.markRefused()
           photoField.setError(describePhotoError(error))
           focusLater(PHOTO_BUTTON_ID)
         }
         return
       } finally {
-        clearTimeout(timer)
-        if (mounted.current) setCheckingPhoto(false)
+        if (mounted.current) setUploadingPhoto(false)
       }
-    } else if (photo?.kind === 'checked') {
+    } else if (photo?.kind === 'uploaded') {
       image = photo.path
     }
     const changeImage = image !== startPhoto
@@ -574,7 +564,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
   function saveButton(className = '') {
     return (
       <Button type="submit" form={FORM_ID} aria-disabled={saving || undefined} className={`aria-disabled:cursor-wait ${className}`}>
-        {checkingPhoto ? 'Checking the photo…' : saving ? 'Saving…' : 'Save changes'}
+        {uploadingPhoto ? 'Uploading the photo…' : saving ? 'Saving…' : 'Save changes'}
       </Button>
     )
   }

@@ -49,7 +49,7 @@ export function checkCacheForm({ title, position, difficulty }) {
 }
 
 // Saves the cache. Returns { cacheId, secretCode }. values.image is a
-// checked photo's path (from checkPhoto in cachePhoto.js), or null. signal
+// photo's path (from uploadPhoto in cachePhoto.js), or null. signal
 // (from an AbortController) lets the page stop waiting after
 // SAVE_TIMEOUT_MS.
 export async function createCache(supabase, values, signal) {
