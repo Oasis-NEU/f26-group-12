@@ -11,7 +11,7 @@ import { NOTE_MAX_LENGTH } from './logFind.js'
 // the cache through the finds.cache_id foreign key. Finders can't read a
 // cache once it's taken down (only its hider can), so for those finds
 // `caches` comes back as null; the page handles that.
-const FIND_COLUMNS = 'id,created_at,rating,journal_note,photo,caches(id,title,location_name,difficulty,image,is_active)'
+const FIND_COLUMNS = 'id,created_at,points,rating,journal_note,photo,caches(id,title,location_name,difficulty,image,is_active)'
 
 // The caches you favorited, newest favorite first.
 const FAVORITE_COLUMNS = 'created_at,caches(id,title,location_name,difficulty,image,is_active)'
@@ -29,6 +29,8 @@ export async function loadJournalFinds(supabase, userId) {
   return (data ?? []).map((row) => ({
     id: row.id,
     foundAt: row.created_at,
+    // What the find earned (stored on it when it was logged).
+    points: Number(row.points) || 0,
     rating: row.rating ?? null,
     note: row.journal_note ?? '',
     photo: row.photo ?? null,
@@ -105,12 +107,12 @@ export function describeFindSaveError(error, what) {
   return { needsLogin: false, message: `Your ${what} didn’t save. Check your connection and try again.` }
 }
 
-// Points and caches found, worked out from your finds (they're calculated,
-// never stored). A find earns its cache's difficulty (PROJECT_CONTEXT.md).
-// A taken-down cache can't be read, so its points can't be counted; the
-// account menu works the same way, so the two always agree.
+// Points and caches found, added up from your finds. Each find stores the
+// points it earned (its cache's difficulty when it was logged), so finds
+// of caches taken down since still count. The account menu and the
+// leaderboard add up the same thing, so they always agree.
 export function journalTotals(finds) {
-  const points = finds.reduce((total, find) => total + (Number(find.cache?.difficulty) || 0), 0)
+  const points = finds.reduce((total, find) => total + (Number(find.points) || 0), 0)
   return { points, found: finds.length }
 }
 

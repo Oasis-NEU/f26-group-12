@@ -11,8 +11,9 @@ import { useLeaderboard } from '../lib/useLeaderboard.js'
 
 // The leaderboard: /leaderboard
 //
-// Everyone who has found a cache, ranked by points (the difficulty of every
-// cache they've found, added up). Anyone can see it, logged in or not; the
+// Everyone who has found a cache, ranked by points (each find earns its
+// cache's difficulty when it was found, stored on the find; added up).
+// Anyone can see it, logged in or not; the
 // logged-in person's own row is highlighted, and a line at the top says
 // where they are, with a button that takes them to their row. The data comes
 // from useLeaderboard (src/lib), which calls the leaderboard database

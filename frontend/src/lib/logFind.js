@@ -35,8 +35,14 @@ export function checkSecretCode(value) {
 }
 
 // Sends the find. rating is 1-5 or null; note can be ''. signal (from an
-// AbortController) lets the page give up after LOG_TIMEOUT_MS. Returns the
-// new find's id.
+// AbortController) lets the page give up after LOG_TIMEOUT_MS. Returns
+// { findId, points } (points is null before 2026-12-02_data-fixes.sql has
+// been run, when log_find only sent back the id).
+//
+// log_find answers a wrong code (and too many wrong codes) with a status
+// instead of an error, because it has to keep a note of the wrong try
+// (an error would undo that). Those are thrown here as LogFindRefused, so
+// the page handles every "no" the same way (describeLogFindError).
 export async function logFind(supabase, { cacheId, code, rating, note, signal }) {
   let request = supabase.rpc('log_find', {
     p_cache_id: cacheId,
@@ -47,7 +53,41 @@ export async function logFind(supabase, { cacheId, code, rating, note, signal })
   if (signal && request.abortSignal) request = request.abortSignal(signal)
   const { data, error } = await request
   if (error) throw error
-  return data
+  return readLogFindAnswer(data)
+}
+
+// A wrong code, or too many of them (see logFind).
+//   status     'wrong-code' or 'too-many-tries'
+//   triesLeft  wrong codes left this hour, for 'wrong-code'
+//   retryAt    a Date, when they can try again, for 'too-many-tries'
+export class LogFindRefused extends Error {
+  constructor(status, { triesLeft = null, retryAt = null } = {}) {
+    super(status === 'too-many-tries' ? 'Too many wrong codes.' : 'That code doesn’t match.')
+    this.name = 'LogFindRefused'
+    this.status = status
+    this.triesLeft = triesLeft
+    this.retryAt = retryAt
+  }
+}
+
+// log_find's answer as { findId, points }, or throws LogFindRefused.
+export function readLogFindAnswer(data) {
+  // Before the data fixes, log_find returned just the new find's id.
+  if (typeof data === 'number' || typeof data === 'string') return { findId: data, points: null }
+  if (data?.status === 'wrong-code') {
+    throw new LogFindRefused('wrong-code', { triesLeft: Number.isInteger(data.tries_left) ? data.tries_left : null })
+  }
+  if (data?.status === 'too-many-tries') {
+    const retryAt = new Date(data.retry_at)
+    throw new LogFindRefused('too-many-tries', { retryAt: Number.isNaN(retryAt.getTime()) ? null : retryAt })
+  }
+  if (data?.status === 'found') return { findId: data.find_id, points: data.points ?? null }
+  throw new Error('log_find gave an answer we don’t understand.')
+}
+
+// "4:15 PM", in the viewer's time zone, for "Try again at 4:15 PM."
+function timeText(date) {
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
 // Adds a rating and journal note to the find that was just logged (asked
@@ -98,6 +138,8 @@ export function clearDraft(cacheId) {
 
 // What a log_find error means for the page:
 //   wrong-code     the code didn't match (shown under the code field)
+//   too-many       10 wrong codes for this cache in the last hour (also
+//                  under the code field, with when to try again)
 //   already-found  this person has logged it before
 //   hider          they hid this cache
 //   inactive       the cache was taken down
@@ -108,6 +150,25 @@ export function clearDraft(cacheId) {
 // log_find raises plain messages, so they're matched by their wording.
 export function describeLogFindError(error) {
   const message = String(error?.message ?? '')
+  if (error instanceof LogFindRefused && error.status === 'too-many-tries') {
+    const when = error.retryAt ? `Try again at ${timeText(error.retryAt)}.` : 'Try again in an hour.'
+    return {
+      kind: 'too-many',
+      message: `That’s 10 wrong codes for this cache in the last hour, so it’s locked for now. ${when}`,
+    }
+  }
+  if (error instanceof LogFindRefused) {
+    // A warning once there are 3 tries or fewer left.
+    const left = error.triesLeft
+    if (left === 0) {
+      return {
+        kind: 'wrong-code',
+        message: 'That code doesn’t match. That was 10 wrong codes in an hour, so this cache is locked for up to an hour.',
+      }
+    }
+    const warning = left !== null && left <= 3 ? ` You have ${left} more ${left === 1 ? 'try' : 'tries'} this hour.` : ''
+    return { kind: 'wrong-code', message: `That code doesn’t match. Check the slip inside the cache and try again.${warning}` }
+  }
   if (/doesn.t match/i.test(message)) {
     return { kind: 'wrong-code', message: 'That code doesn’t match. Check the slip inside the cache and try again.' }
   }

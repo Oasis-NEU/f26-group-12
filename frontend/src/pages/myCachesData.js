@@ -3,39 +3,86 @@
 // them.
 
 // Never select secret_code here: this list doesn't need it.
-//
-// No finds or ratings for now: the finds table only lets people read their
-// own finds (RLS), so embedding a cache's finds here always came back empty
-// and every row said "No finds yet". A database function that returns just
-// the totals (find count and average rating) is planned on its own branch;
-// once it's in, the counts and stars can come back.
 const MY_CACHE_COLUMNS = 'id,title,location_name,is_active,created_at'
 
+// Each cache gets its find totals from the my_cache_stats database function
+// (supabase/changes/2026-12-02_data-fixes.sql): how many people found it
+// and its average rating, never who. The page can't count them itself,
+// because people can only read their own finds (RLS).
+//
+// The totals are extra: if they don't load, the list still shows, just
+// without them (stats: null).
 export async function loadMyCaches(supabase, userId) {
   if (!userId) {
     return []
   }
 
-  const { data, error } = await supabase
-    .from('caches')
-    .select(MY_CACHE_COLUMNS)
-    .eq('created_by', userId)
-    .order('created_at', { ascending: false })
+  const [listResult, stats] = await Promise.all([
+    supabase
+      .from('caches')
+      .select(MY_CACHE_COLUMNS)
+      .eq('created_by', userId)
+      .order('created_at', { ascending: false }),
+    loadCacheStats(supabase),
+  ])
 
-  if (error) {
-    throw error
+  if (listResult.error) {
+    throw listResult.error
   }
+
+  const caches = (listResult.data ?? []).map((cache) => ({
+    ...cache,
+    stats: stats ? (stats.get(cache.id) ?? { finds: 0, averageRating: null }) : null,
+  }))
 
   // Active caches first, taken-down ones after. Within each group the newest
   // stays on top because sort keeps the order from the query.
-  return [...(data ?? [])].sort((a, b) => Number(b.is_active) - Number(a.is_active))
+  return caches.sort((a, b) => Number(b.is_active) - Number(a.is_active))
 }
 
-// The grey line under a cache title: just its place for now (e.g. "Back
-// Bay Fens"), or "" when it has none. Finds and ratings come back once the
-// totals function exists (see MY_CACHE_COLUMNS above).
+// A Map of cache id -> { finds, averageRating } for the signed-in hider's
+// caches, or null if it couldn't be loaded.
+async function loadCacheStats(supabase) {
+  try {
+    const { data, error } = await supabase.rpc('my_cache_stats')
+    if (error) return null
+    return new Map(
+      (data ?? []).map((row) => [
+        row.cache_id,
+        {
+          finds: Number(row.find_count) || 0,
+          averageRating: row.rating_count > 0 && row.average_rating != null ? Number(row.average_rating) : null,
+        },
+      ]),
+    )
+  } catch {
+    return null
+  }
+}
+
+// The grey line under a cache title, e.g. "Back Bay Fens · 3 finds ·
+// Rated 4.2 on average", "Back Bay Fens · No finds yet", or just the place
+// when the totals didn't load (so it never says "No finds yet" by mistake).
 export function describeCacheStats(cache) {
-  return cache.location_name?.trim() || ''
+  const parts = []
+  const place = cache.location_name?.trim()
+  if (place) {
+    parts.push(place)
+  }
+
+  const stats = cache.stats
+  if (stats) {
+    if (stats.finds === 0) {
+      parts.push('No finds yet')
+    } else {
+      parts.push(stats.finds === 1 ? '1 find' : `${stats.finds} finds`)
+      if (stats.averageRating !== null) {
+        parts.push(`Rated ${stats.averageRating.toFixed(1)} on average`)
+      }
+    }
+  }
+
+  return parts.join(' · ')
 }
 
 // The secret code for one cache, for printing its slip. Only loaded when the

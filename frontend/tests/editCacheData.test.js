@@ -37,23 +37,12 @@ function createSupabaseStub(results) {
         calls.push(['from', table])
         return makeQuery()
       },
+      rpc(name, args) {
+        calls.push(['rpc', name, args])
+        return makeQuery()
+      },
     },
   }
-}
-
-// Splits the recorded calls into one list per request (each starts with
-// from(table)), so a test can check them in order.
-function requests(calls) {
-  const list = []
-  for (const call of calls) {
-    if (call[0] === 'from') list.push([call])
-    else list.at(-1).push(call)
-  }
-  return list
-}
-
-function has(request, method, ...args) {
-  return request.some((call) => call[0] === method && args.every((arg, i) => Object.is(call[i + 1], arg)))
 }
 
 // What a working update sends back: the changed row (asked for with .select).
@@ -139,107 +128,54 @@ test('prepareCacheEdits reports missing name, bad difficulty, and missing pin', 
   assert.deepEqual(Object.keys(errors).sort(), ['difficulty', 'position', 'title'])
 })
 
-test('saveCacheEdits changes existing hints, never upserts, and removes hints past the new last one', async () => {
-  const { calls, client } = createSupabaseStub([
-    CHANGED, // caches update
-    { data: [{ hint_order: 1 }, { hint_order: 2 }, { hint_order: 3 }], error: null }, // existing hints
-    { data: [{ hint_order: 1 }], error: null }, // hint 1 text
-    { data: [{ hint_order: 2 }], error: null }, // hint 2 text
-    NONE_CHANGED, // delete past 2
-  ])
+test('saveCacheEdits saves the details and hints together with update_cache', async () => {
+  const { calls, client } = createSupabaseStub([{ data: null, error: null }])
+  const { values, hints } = prepareCacheEdits(validForm)
 
-  await saveCacheEdits(client, 'c1', { title: 'x' }, ['A', 'B'])
+  await saveCacheEdits(client, 'c1', values, hints)
 
-  const [cacheUpdate, read, hint1, hint2, remove] = requests(calls)
-  assert.deepEqual(cacheUpdate[0], ['from', 'caches'])
-  assert.ok(has(cacheUpdate, 'eq', 'id', 'c1'))
-  assert.ok(has(cacheUpdate, 'select', 'id'), 'asks for the changed row back')
-
-  assert.deepEqual(read[0], ['from', 'hints'])
-  assert.ok(has(read, 'select', 'hint_order'))
-
-  // Only hint_text is updated: the database has no UPDATE grant on cache_id.
-  for (const [request, order, text] of [
-    [hint1, 1, 'A'],
-    [hint2, 2, 'B'],
-  ]) {
-    assert.deepEqual(request.find((call) => call[0] === 'update')[1], { hint_text: text })
-    assert.ok(has(request, 'eq', 'cache_id', 'c1'))
-    assert.ok(has(request, 'eq', 'hint_order', order))
-  }
-
-  assert.ok(has(remove, 'delete'))
-  assert.ok(has(remove, 'gt', 'hint_order', 2))
-  assert.ok(!calls.some((call) => call[0] === 'upsert'))
-  assert.ok(!calls.some((call) => call[0] === 'insert'), 'nothing new to add')
+  assert.equal(calls.length, 1, 'one request, so it all saves or none of it does')
+  const [method, name, args] = calls[0]
+  assert.equal(method, 'rpc')
+  assert.equal(name, 'update_cache')
+  assert.deepEqual(args, {
+    p_cache_id: 'c1',
+    p_title: 'fens fox',
+    p_latitude: 42.34,
+    p_longitude: -71.09,
+    p_difficulty: 3,
+    p_description: null,
+    p_location_name: 'Back Bay Fens',
+    p_hints: ['Follow the path along the water.', 'Look low.'],
+  })
+  assert.ok(!('p_secret_code' in args) && !('p_is_active' in args) && !('p_image' in args))
 })
 
-test('saveCacheEdits adds hints that are new, after changing the ones already there', async () => {
-  const { calls, client } = createSupabaseStub([
-    CHANGED,
-    { data: [{ hint_order: 1 }], error: null },
-    { data: [{ hint_order: 1 }], error: null },
-    { data: null, error: null }, // insert
-    NONE_CHANGED,
-  ])
-
-  await saveCacheEdits(client, 'c1', { title: 'x' }, ['A', 'B', 'C'])
-
-  const insert = calls.find((call) => call[0] === 'insert')
-  assert.deepEqual(insert[1], [
-    { cache_id: 'c1', hint_order: 2, hint_text: 'B' },
-    { cache_id: 'c1', hint_order: 3, hint_text: 'C' },
-  ])
-  assert.equal(calls.filter((call) => call[0] === 'update').length, 2, 'the cache row and hint 1')
-  assert.ok(calls.some((call) => call[0] === 'gt' && call[2] === 3))
+test('saveCacheEdits sends no hints as an empty list', async () => {
+  const { calls, client } = createSupabaseStub([{ data: null, error: null }])
+  const { values } = prepareCacheEdits({ ...validForm, hints: [''] })
+  await saveCacheEdits(client, 'c1', values, [])
+  assert.deepEqual(calls[0][2].p_hints, [])
 })
 
-test('saveCacheEdits with no hints only removes them, and removing none is still a success', async () => {
-  const { calls, client } = createSupabaseStub([CHANGED, { data: [], error: null }, NONE_CHANGED])
-
-  await saveCacheEdits(client, 'c1', { title: 'x' }, [])
-
-  assert.ok(!calls.some((call) => call[0] === 'insert' || call[0] === 'upsert'))
-  assert.equal(calls.filter((call) => call[0] === 'update').length, 1, 'just the cache row')
-  assert.ok(calls.some((call) => call[0] === 'gt' && call[2] === 0))
+test('saveCacheEdits throws the database error', async () => {
+  const { client } = createSupabaseStub([{ data: null, error: { message: 'boom' } }])
+  const { values, hints } = prepareCacheEdits(validForm)
+  await assert.rejects(saveCacheEdits(client, 'c1', values, hints), { message: 'boom' })
 })
 
-test('saveCacheEdits stops and throws if the cache update fails', async () => {
-  const { calls, client } = createSupabaseStub([{ data: null, error: new Error('denied') }])
-
-  await assert.rejects(saveCacheEdits(client, 'c1', { title: 'x' }, ['A']), /denied/)
-  assert.ok(!calls.some((call) => call[0] === 'from' && call[1] === 'hints'))
+test('saveCacheEdits turns "Nothing was saved." (not their cache) into NothingSavedError', async () => {
+  const { client } = createSupabaseStub([{ data: null, error: { message: 'Nothing was saved.' } }])
+  const { values, hints } = prepareCacheEdits(validForm)
+  await assert.rejects(saveCacheEdits(client, 'c1', values, hints), NothingSavedError)
 })
 
-test('saveCacheEdits treats a cache update that changed no rows as a failure, before touching hints', async () => {
-  // RLS blocks an update by changing nothing, with no error.
-  const { calls, client } = createSupabaseStub([NONE_CHANGED])
-
-  await assert.rejects(saveCacheEdits(client, 'c1', { title: 'x' }, ['A']), NothingSavedError)
-  assert.ok(!calls.some((call) => call[0] === 'from' && call[1] === 'hints'))
-})
-
-test('saveCacheEdits throws when a hint text update changes no rows', async () => {
-  const { client } = createSupabaseStub([CHANGED, { data: [{ hint_order: 1 }], error: null }, NONE_CHANGED])
-
-  await assert.rejects(saveCacheEdits(client, 'c1', { title: 'x' }, ['A']), NothingSavedError)
-})
-
-test('saveCacheEdits passes the time limit signal to every request', async () => {
-  const { calls, client } = createSupabaseStub([
-    CHANGED,
-    { data: [{ hint_order: 1 }], error: null },
-    { data: [{ hint_order: 1 }], error: null },
-    { data: null, error: null },
-    NONE_CHANGED,
-  ])
+test('saveCacheEdits passes the time limit signal on', async () => {
+  const { calls, client } = createSupabaseStub([{ data: null, error: null }])
+  const { values, hints } = prepareCacheEdits(validForm)
   const signal = new AbortController().signal
-
-  await saveCacheEdits(client, 'c1', { title: 'x' }, ['A', 'B'], signal)
-
-  for (const request of requests(calls)) {
-    assert.ok(has(request, 'abortSignal', signal), `${request[0][1]} request has the signal`)
-  }
+  await saveCacheEdits(client, 'c1', values, hints, signal)
+  assert.ok(calls.some((call) => call[0] === 'abortSignal' && call[1] === signal))
 })
 
 test('describeSaveError tells expired logins, time-outs and blocked saves apart', () => {

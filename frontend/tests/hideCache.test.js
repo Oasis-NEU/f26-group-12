@@ -71,6 +71,7 @@ test('createCache sends tidy values and returns the id and code', async () => {
 test('create_cache errors become what the page shows', () => {
   assert.equal(describeCreateError({ message: 'You need to be logged in to add a cache.' }).kind, 'signed-out')
   assert.equal(describeCreateError(Object.assign(new Error('aborted'), { name: 'AbortError' })).kind, 'timeout')
+  assert.equal(describeCreateError({ message: 'You can hide up to 10 caches a day. Try again tomorrow.' }).kind, 'limit')
   assert.equal(describeCreateError(new TypeError('Failed to fetch')).kind, 'network')
   assert.equal(describeCreateError({ message: 'something else' }).kind, 'other')
 })

@@ -1,7 +1,9 @@
 -- WARNING: This schema is for context only and is not meant to be run.
 -- It's a readable copy of what's live in Supabase. Table order and
 -- constraints may not be valid for execution.
--- Last synced with the live database: 2026-11-15.
+-- Last synced with the live database: 2026-11-15, plus the changes in
+-- supabase/changes/ since (2026-12-02_data-fixes.sql is written in here
+-- but runs once its pull request is merged).
 
 CREATE TABLE public.profiles (
   id uuid NOT NULL,
@@ -28,6 +30,12 @@ CREATE TABLE public.caches (
   created_by uuid DEFAULT auth.uid(),
   CONSTRAINT caches_pkey PRIMARY KEY (id),
   CONSTRAINT difficulty_range CHECK (difficulty >= 1 AND difficulty <= 5),
+  -- Length and coordinate limits, from 2026-12-02_data-fixes.sql (added NOT
+  -- VALID: they hold for new and changed rows, older rows weren't checked).
+  CONSTRAINT title_length CHECK (btrim(title) <> '' AND char_length(title) <= 80),
+  CONSTRAINT description_length CHECK (char_length(description) <= 500),
+  CONSTRAINT location_name_length CHECK (char_length(location_name) <= 80),
+  CONSTRAINT real_coordinates CHECK (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180),
   CONSTRAINT caches_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL
 );
 -- Secret codes, readable only by the cache's creator.
@@ -49,6 +57,7 @@ CREATE TABLE public.hints (
   is_ai_generated boolean NOT NULL DEFAULT false,
   CONSTRAINT hints_pkey PRIMARY KEY (id),
   CONSTRAINT one_hint_per_order UNIQUE (cache_id, hint_order),
+  CONSTRAINT hint_text_length CHECK (btrim(hint_text) <> '' AND char_length(hint_text) <= 200),
   CONSTRAINT hints_cache_id_fkey FOREIGN KEY (cache_id) REFERENCES public.caches(id) ON DELETE CASCADE
 );
 CREATE TABLE public.finds (
@@ -59,11 +68,26 @@ CREATE TABLE public.finds (
   rating smallint CHECK (rating >= 1 AND rating <= 5),
   journal_note text,
   photo text,
+  -- The points this find earned: its cache's difficulty when it was logged
+  -- (set by log_find; finders can't change it). From 2026-12-02_data-fixes.sql.
+  points smallint NOT NULL,
   CONSTRAINT finds_pkey PRIMARY KEY (id),
   CONSTRAINT one_find_per_person UNIQUE (cache_id, finder_id),
+  CONSTRAINT points_range CHECK (points >= 1 AND points <= 5),
+  CONSTRAINT journal_note_length CHECK (char_length(journal_note) <= 500),
   CONSTRAINT finds_cache_id_fkey FOREIGN KEY (cache_id) REFERENCES public.caches(id) ON DELETE CASCADE,
   CONSTRAINT finds_finder_id_fkey FOREIGN KEY (finder_id) REFERENCES public.profiles(id) ON DELETE CASCADE
 );
+-- Wrong codes, so log_find can allow only 10 per person per cache per hour.
+-- Locked: only log_find (SECURITY DEFINER) reads and writes it. From
+-- supabase/changes/2026-12-02_data-fixes.sql.
+CREATE TABLE public.find_attempts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  finder_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  cache_id uuid NOT NULL REFERENCES public.caches(id) ON DELETE CASCADE
+);
+CREATE INDEX find_attempts_recent ON public.find_attempts (finder_id, cache_id, created_at);
 -- Saved caches (favourites). Full code and policies:
 -- supabase/changes/2026-11-27_saved-caches.sql
 CREATE TABLE public.saved_caches (
@@ -131,9 +155,29 @@ CREATE TRIGGER on_auth_user_created
 --   p_description text DEFAULT NULL, p_location_name text DEFAULT NULL,
 --   p_image text DEFAULT NULL, p_hints text[] DEFAULT '{}',
 --   p_secret_code text DEFAULT NULL) RETURNS json  -- {cache_id, secret_code}
+--   At most 10 new caches per person per day; p_image must be NULL for now.
 -- public.log_find(p_cache_id uuid, p_secret_code text,
 --   p_rating smallint DEFAULT NULL, p_journal_note text DEFAULT NULL,
---   p_photo text DEFAULT NULL) RETURNS bigint      -- new find id
+--   p_photo text DEFAULT NULL) RETURNS json
+--   {status: 'found', find_id, points} | {status: 'wrong-code', tries_left}
+--   | {status: 'too-many-tries', retry_at}. 10 wrong codes per person per
+--   cache per hour (kept in find_attempts). Stores points on the find.
+-- (Current versions of both: supabase/changes/2026-12-02_data-fixes.sql.)
+--
+-- Full code: supabase/changes/2026-12-02_data-fixes.sql
+-- public.my_cache_stats()
+--   RETURNS TABLE (cache_id uuid, find_count integer,
+--   average_rating numeric, rating_count integer)
+-- The caller's own caches' totals (never who found them). SECURITY
+-- DEFINER, empty search_path; execute granted to authenticated only.
+-- public.update_cache(p_cache_id uuid, p_title text,
+--   p_latitude double precision, p_longitude double precision,
+--   p_difficulty smallint, p_description text DEFAULT NULL,
+--   p_location_name text DEFAULT NULL, p_hints text[] DEFAULT '{}')
+--   RETURNS void
+-- Edit cache's save: details and hints together, all or nothing. SECURITY
+-- INVOKER (the caller's own permissions); raises 'Nothing was saved.' when
+-- the cache isn't theirs. Execute granted to authenticated only.
 --
 -- Full code: supabase/changes/2026-11-27_cache-ratings-tighten.sql
 -- public.cache_ratings(p_cache_ids uuid[] DEFAULT NULL)
@@ -143,11 +187,12 @@ CREATE TRIGGER on_auth_user_created
 -- with an empty search_path, so it can count every find; execute granted to
 -- anon and authenticated.
 --
--- Full code: supabase/changes/2026-11-27_leaderboard.sql (NOT APPLIED YET)
+-- Full code: supabase/changes/2026-11-27_leaderboard.sql; since
+-- 2026-12-02_data-fixes.sql it adds up finds.points.
 -- public.leaderboard(p_limit integer DEFAULT 50)
 --   RETURNS TABLE (rank integer, username text, points integer,
 --   finds integer, is_me boolean, in_top boolean)
--- Points = sum of found caches' difficulty (taken-down caches still count).
+-- Points = sum of finds.points (taken-down caches still count).
 -- Ties share a rank. Top p_limit people with at least one find (1 to 100;
 -- on equal points, whoever reached the score first, then username), plus
 -- the caller's own row last (in_top false) if they're outside it. No user
@@ -169,6 +214,9 @@ ALTER TABLE public.hints         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.finds         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.saved_caches  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.find_attempts ENABLE ROW LEVEL SECURITY;
+-- find_attempts: no policies and no grants (only log_find uses it).
+REVOKE ALL ON public.find_attempts FROM anon, authenticated;
 
 CREATE POLICY "Profiles are viewable by everyone"
   ON public.profiles FOR SELECT USING (true);
@@ -182,7 +230,8 @@ CREATE POLICY "Users can update their own profile"
 -- (use create_cache) and no delete (set is_active = false instead).
 REVOKE ALL ON public.caches FROM anon, authenticated;
 GRANT SELECT ON public.caches TO anon, authenticated;
-GRANT UPDATE (title, description, latitude, longitude, location_name, difficulty, image, is_active)
+-- image left out since 2026-12-02 (a link could point at anyone's server).
+GRANT UPDATE (title, description, latitude, longitude, location_name, difficulty, is_active)
   ON public.caches TO authenticated;
 
 CREATE POLICY "Anyone can see active caches"
@@ -232,7 +281,8 @@ CREATE POLICY "Creators can remove hints from their caches"
   USING (EXISTS (SELECT 1 FROM public.caches c
     WHERE c.id = hints.cache_id AND c.created_by = (select auth.uid())));
 
--- finds: your own only; insert via log_find; edit rating/note/photo only.
+-- finds: your own only; insert via log_find; edit rating/note/photo only
+-- (never points).
 REVOKE ALL ON public.finds FROM anon, authenticated;
 GRANT SELECT ON public.finds TO authenticated;
 GRANT UPDATE (rating, journal_note, photo) ON public.finds TO authenticated;

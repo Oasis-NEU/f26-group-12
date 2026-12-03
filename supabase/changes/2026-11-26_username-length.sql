@@ -1,7 +1,7 @@
 -- Usernames: not blank, and at most 30 characters.
--- NOT APPLIED YET. Run ONCE: Supabase dashboard -> SQL Editor -> New query ->
--- paste this whole file -> Run. When it's done, change the line above to
--- "ALREADY APPLIED to the live database on <date>. Don't run it again."
+-- NO NEED TO RUN THIS ANY MORE: 2026-12-02_data-fixes.sql adds the same
+-- rule (if it isn't there yet). Running it after that just fails with
+-- "constraint already exists" and changes nothing.
 --
 -- What this does, in plain language:
 --   The sign-up form already stops usernames that are blank or longer than

@@ -30,7 +30,7 @@ Core:
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist.
 - Street addresses and named places in the header search and the phone/tablet map's own search box (2026-12-02): picking one opens the map there (`/map?near=lat,lng&label=…`) with the nearest caches first; picking a cache still opens its page. They come from Photon, Komoot's free OpenStreetMap geocoder (see decisions for what that sends); wherever they're suggested, the box says "Addresses are looked up with Photon by Komoot · © OpenStreetMap". The phone box still filters the list as you type.
 - Distances on the map (2026-12-02): with an address picked (`?near=`), or after "Show my location", every cache's list card, the desktop popup and the phone card say how far it is ("350 m · 4 min walk"), measured from the address if there is one, or else from the person. With only the person's position, the list is nearest to them first ("Nearest to you first"), with "Show newest first" to go back. The position stays in the browser (see decisions).
-- Score and leaderboard: points are the difficulty of every cache you've found, added up. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
+- Score and leaderboard: each find earns its cache's difficulty at the moment it's logged, stored on the find (`finds.points`); your points are those added up. The account menu, the Journal, "Find logged!" and the leaderboard all add up the same column, so they agree, and a hider changing the difficulty later doesn't change anyone's points. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
 Next:
 - "Found" tab in the UI separating caches you've found from ones you haven't
@@ -98,16 +98,16 @@ A profile is created automatically on signup by the `on_auth_user_created` trigg
 ### `caches`
 | column | type | notes |
 |---|---|---|
-| title | text | required |
-| description | text | optional |
-| latitude / longitude | float8 | required |
-| location_name | text | optional, e.g. "near Snell Library" |
+| title | text | required, 1–80 characters |
+| description | text | optional, up to 500 characters |
+| latitude / longitude | float8 | required, must be real coordinates (−90 to 90, −180 to 180) |
+| location_name | text | optional, e.g. "near Snell Library", up to 80 characters |
 | difficulty | int2 | required, default 1, check 1–5 |
-| image | text | optional, photo URL |
+| image | text | optional, photo URL. Can't be set for now (2026-12-02): `create_cache` refuses `p_image` and hiders have no UPDATE on it, since a link could point at anyone's server. Photo upload brings it back, limited to our own storage. |
 | is_active | bool | default true; set false instead of deleting |
 | created_by | uuid | FK → `profiles.id`, nullable, default `auth.uid()`, on delete **set null** |
 
-New caches are created only through the `create_cache` database function (see "Database functions" below), never with a direct insert.
+New caches are created only through the `create_cache` database function (see "Database functions" below), never with a direct insert. The length and coordinate limits are database CHECKs added `NOT VALID` (2026-12-02): every new or changed row must follow them; rows saved before then weren't checked.
 
 ### `cache_secrets` (creator-only)
 | column | type | notes |
@@ -122,7 +122,7 @@ The code hidden inside the physical cache. Only the cache's creator can read it.
 |---|---|---|
 | cache_id | uuid | FK → `caches.id`, on delete cascade |
 | hint_order | int2 | 1–3, no default |
-| hint_text | text | required |
+| hint_text | text | required, 1–200 characters |
 | is_ai_generated | bool | default false |
 
 Unique constraint `one_hint_per_order` on (`cache_id`, `hint_order`): each cache has at most one hint 1, one hint 2, and one hint 3.
@@ -132,11 +132,20 @@ Unique constraint `one_hint_per_order` on (`cache_id`, `hint_order`): each cache
 |---|---|---|
 | cache_id | uuid | FK → `caches.id`, on delete cascade |
 | finder_id | uuid | FK → `profiles.id`, on delete cascade |
+| points | int2 | required, 1–5: the cache's difficulty when it was logged (set by `log_find`; finders can't change it) |
 | rating | int2 | optional, 1–5 |
-| journal_note | text | optional |
+| journal_note | text | optional, up to 500 characters |
 | photo | text | optional |
 
 Unique constraint `one_find_per_person` on (`cache_id`, `finder_id`): a person can only log each cache once, but many people can find the same cache.
+
+### `find_attempts` (locked)
+| column | type | notes |
+|---|---|---|
+| finder_id | uuid | FK → `profiles.id`, on delete cascade |
+| cache_id | uuid | FK → `caches.id`, on delete cascade |
+
+One row per wrong code, so `log_find` can allow only 10 per person per cache per hour. Nobody can read or change it (RLS on, no policies, no grants); only `log_find` uses it, and it forgets rows after a day.
 
 ### `saved_caches` (favourites)
 | column | type | notes |
@@ -157,22 +166,24 @@ Unique constraint `one_save_per_person` on (`user_id`, `cache_id`). Each person 
 Realtime is enabled on `messages` only.
 
 ### Database functions (call with `supabase.rpc(...)`)
-The first three need a logged-in user; `cache_ratings` and `leaderboard` work for everyone.
+All of them except `cache_ratings` and `leaderboard` need a logged-in user; those two work for everyone. The changes from 2026-12-02 (`finds.points`, `my_cache_stats`, `update_cache`, the new `log_find` answer, the limits) are in `supabase/changes/2026-12-02_data-fixes.sql`.
 
 | function | what it does | returns |
 |---|---|---|
 | `generate_secret_code()` | a fresh random code, for the "New code" button | `'K7MQ2X'` |
-| `create_cache(p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_image, p_hints, p_secret_code)` | saves the cache, up to 3 hints (array of text, blanks skipped), and its code in one step. `p_secret_code` is optional (random if left out). | `{ cache_id, secret_code }` |
-| `log_find(p_cache_id, p_secret_code, p_rating, p_journal_note, p_photo)` | checks the code, then saves the find. Codes are case-insensitive. | the new find's `id` |
+| `create_cache(p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_image, p_hints, p_secret_code)` | saves the cache, up to 3 hints (array of text, blanks skipped), and its code in one step. `p_secret_code` is optional (random if left out). At most 10 new caches per person per day ("You can hide up to 10 caches a day. Try again tomorrow."). `p_image` must be left out for now. | `{ cache_id, secret_code }` |
+| `log_find(p_cache_id, p_secret_code, p_rating, p_journal_note, p_photo)` | checks the code, then saves the find with its points. Codes are case-insensitive. 10 wrong codes per person per cache per hour, then it's locked until the oldest is an hour old. | `{ status: 'found', find_id, points }`, `{ status: 'wrong-code', tries_left }` or `{ status: 'too-many-tries', retry_at }` |
+| `my_cache_stats()` | for each of your own caches (taken-down ones too): how many people found it and its average rating. Totals only, never who. For My caches. | rows of `{ cache_id, find_count, average_rating, rating_count }` |
+| `update_cache(p_cache_id, p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_hints)` | Edit cache's save: the cache's details and its hints (replaced; up to 3, blanks skipped) all or nothing. Runs with your own permissions, so only on your own cache; raises "Nothing was saved." otherwise. Doesn't touch the code, `is_active` or `image`. | nothing |
 | `cache_ratings(p_cache_ids)` | each active cache's average rating (one decimal, `null` if unrated) and number of ratings. Totals only, never who rated what or how many found it. Leave `p_cache_ids` out for every cache. | rows of `{ cache_id, average_rating, rating_count }` |
-| `leaderboard(p_limit)` | everyone with at least one find, ranked by points (the difficulty of every cache they've found, added up; taken-down caches still count). Ties share a rank (1, 2, 2, 4). The top `p_limit` people (default 50, at most 100; on equal points, whoever reached that score first makes the list, then username), with `in_top` true, plus your own row last (`in_top` false) if you're logged in and outside the top. No user ids: `is_me` marks your row. Never says which caches anyone found, or when. Added in `supabase/changes/2026-11-27_leaderboard.sql` (**not run in Supabase yet**; until it is, the Leaderboard page says it couldn't load). | rows of `{ rank, username, points, finds, is_me, in_top }` |
+| `leaderboard(p_limit)` | everyone with at least one find, ranked by points (their finds' `points` added up; taken-down caches still count). Ties share a rank (1, 2, 2, 4). The top `p_limit` people (default 50, at most 100; on equal points, whoever reached that score first makes the list, then username), with `in_top` true, plus your own row last (`in_top` false) if you're logged in and outside the top. No user ids: `is_me` marks your row. Never says which caches anyone found, or when. Added in `supabase/changes/2026-11-27_leaderboard.sql`; adds up `finds.points` since 2026-12-02. | rows of `{ rank, username, points, finds, is_me, in_top }` |
 
-`log_find` errors have friendly messages you can show directly with `error.message`: wrong code, already logged ("You've already logged this cache!"), inactive cache, or trying to log a cache you hid yourself.
+`log_find` errors have friendly messages you can show directly with `error.message`: already logged ("You've already logged this cache!"), inactive cache, or trying to log a cache you hid yourself. A wrong code isn't an error (an error would undo saving the wrong try); it comes back as a status, and `lib/logFind.js` turns it into one for the page.
 
 ### Calculated, not stored
 - **Number of caches:** count rows in `caches`
 - **A user's journal / found list:** rows in `finds` for that user
-- **Score / leaderboard:** sum of `difficulty` for each cache a user has found (the `leaderboard` function adds it up for everyone)
+- **Score / leaderboard:** sum of `finds.points` for a user's finds (each find stores the points it earned; the `leaderboard` function adds them up for everyone)
 
 ## Key decisions
 
@@ -216,17 +227,24 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
   (2026-11-28). The list query never selects `secret_code`; "Print slip"
   reads that one cache's code from `cache_secrets` (creator-only by RLS)
   when it's pressed, and prints the shared slip (`components/CacheSlip.jsx`).
-- **Edit cache saves within today's grants, in steps** (2026-11-28). The
-  caches row is updated first, then the hints: existing ones get a
-  text-only update, new ones are inserted, extra ones deleted (owners
-  can't UPDATE `hints.cache_id`, so an upsert fails). Every update asks for
-  its row back and counts zero rows as a failure, since RLS blocks updates
-  silently. It isn't atomic; an `update_cache` RPC is planned on its own
-  branch.
-- **My caches hides find counts and ratings for now** (2026-11-28). The
-  `finds` SELECT policy is own-rows only, so embedding a cache's finds
-  always came back empty. A totals-only database function (count and
-  average rating per cache) comes on its own branch; then they come back.
+- **Edit cache saves in one go with `update_cache`** (2026-12-02; it used
+  to save in separate steps). It's SECURITY INVOKER, so it can only do
+  what the hider could already do directly, and it raises "Nothing was
+  saved." when RLS lets nothing through (RLS blocks updates silently).
+- **My caches shows find counts and average ratings from
+  `my_cache_stats`** (2026-12-02). The `finds` SELECT policy is own-rows
+  only, so the page can't count other people's finds itself. If the totals
+  don't load, the list still shows, without them.
+- **Points are stored on each find** (2026-12-02), copied from the cache's
+  difficulty when it's logged, instead of read from the cache each time.
+  So they don't change when a hider edits the difficulty, and finds of
+  taken-down caches count everywhere (finders can't read those caches).
+- **Limits against cheating and flooding** (2026-12-02): 10 wrong codes
+  per person per cache per hour (codes have about 887 million
+  possibilities, so this makes guessing hopeless), 10 new caches per person
+  per day, and text lengths matching the forms. Sign-up stays open to any
+  email (the team decided not to require a Northeastern address), so
+  someone can still farm points with a second account, just slowly.
 - **Leaving Edit cache with unsaved changes** (2026-11-28) asks first on
   close/reload (`beforeunload`) and on "Cancel" (in the page). In-app
   navigation (header links, Back) isn't blocked: React Router's
@@ -296,7 +314,7 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
 
 ## Security
 
-**Row Level Security (RLS) is ON for every table.** RLS means the database checks a rule ("policy") before letting the frontend read or change a row. As of 11/15:
+**Row Level Security (RLS) is ON for every table.** RLS means the database checks a rule ("policy") before letting the frontend read or change a row. As of 12/02 (once `2026-12-02_data-fixes.sql` is run):
 
 | table | who can read | who can change |
 |---|---|---|
@@ -304,11 +322,12 @@ The first three need a logged-in user; `cache_ratings` and `leaderboard` work fo
 | `caches` | anyone sees active caches; creators also see their own inactive ones | add via `create_cache` only; creators edit their own; **nobody can delete** |
 | `cache_secrets` | only the cache's creator | written only by `create_cache`; locked after saving |
 | `hints` | anyone who can see the cache | the cache's creator can add, edit, remove |
-| `finds` | users see only their own | add via `log_find` only; users can edit rating / note / photo on their own |
+| `finds` | users see only their own | add via `log_find` only; users can edit rating / note / photo on their own (not `points`) |
+| `find_attempts` | nobody | only `log_find` |
 | `messages` | nobody yet (locked) | nobody yet |
 
 Still to do:
-- Run `supabase/changes/2026-11-27_leaderboard.sql` (the leaderboard function, written 11/27), since users can't read other people's finds directly.
+- Run `supabase/changes/2026-12-02_data-fixes.sql` right after the data-fixes pull request is merged.
 - Messages policies, once messaging is built.
 
 ## Timeline (subject to change)

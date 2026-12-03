@@ -1,23 +1,20 @@
 // Data helpers for the account menu in SiteHeader.
 
 // Loads what the menu shows about the logged-in person: their username and
-// points. Points = the sum of `difficulty` for every cache they've found
-// (see PROJECT_CONTEXT.md). It's calculated here, not stored.
+// points. Points = the sum of finds.points, which each find stores when
+// it's logged (its cache's difficulty then; see PROJECT_CONTEXT.md). The
+// leaderboard, the Journal and "Find logged!" add up the same column, so
+// they always agree, even for caches taken down since.
 export async function loadAccountSummary(supabase, userId) {
   const [profileResult, findsResult] = await Promise.all([
     supabase.from('profiles').select('username').eq('id', userId).maybeSingle(),
-    // "caches(difficulty)" pulls in the found cache's difficulty through the
-    // finds.cache_id foreign key.
-    supabase.from('finds').select('caches(difficulty)').eq('finder_id', userId),
+    supabase.from('finds').select('points').eq('finder_id', userId),
   ])
 
   if (profileResult.error) throw profileResult.error
   if (findsResult.error) throw findsResult.error
 
-  const points = (findsResult.data ?? []).reduce(
-    (total, find) => total + (Number(find.caches?.difficulty) || 0),
-    0,
-  )
+  const points = (findsResult.data ?? []).reduce((total, find) => total + (Number(find.points) || 0), 0)
 
   return { username: profileResult.data?.username ?? '', points }
 }
