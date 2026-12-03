@@ -7,9 +7,10 @@ import FieldMessage from '../components/cacheForm/FieldMessage.jsx'
 import { FADE_IN, RISE_IN } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
+import RatingSummary from '../components/RatingSummary.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { useMyCaches } from '../lib/useMyCaches.js'
-import { cacheFigures, describeCachePlace, groupMyCaches } from './myCachesData.js'
+import { cacheFigures, describeCachePlace, groupMyCaches, listErrorKind } from './myCachesData.js'
 
 // My caches: /my-caches. Started from the Figma section "My caches ·
 // /my-caches", redesigned 2026-12-03 (see DESIGN.md).
@@ -25,12 +26,12 @@ import { cacheFigures, describeCachePlace, groupMyCaches } from './myCachesData.
 //                is deleted: the cache, its finds and their points all
 //                stay (caches.archived, see myCachesData.js). In its place
 //                a line says it's removed, with "Undo".
-//   Removed      behind a quiet "Show removed caches (2)", each with "Put
-//                back in list".
+//   Removed      behind a quiet "Show removed caches (2)", each with "Edit"
+//                and "Put back in list".
 // Each group is one white card with its caches as rows split by lines (a
 // list to work through, so no photos). Every row shows the cache's place
-// and the day it was hidden, then two figures: how many people found it
-// and its average rating (my_cache_stats, see myCachesData.js).
+// and the day it was added, then how many people found it and its rating
+// in stars (my_cache_stats, see myCachesData.js).
 //
 // After "Save changes" on Edit cache, people land back here with a line
 // saying it saved; after taking a cache down or putting it back there and
@@ -41,8 +42,8 @@ import { cacheFigures, describeCachePlace, groupMyCaches } from './myCachesData.
 // Phones (the base styles): each row stacks: name, place, the figures in
 // one line, then its buttons sharing a full-width line in two equal halves.
 // Desktop (lg:): a centred 768px column, and each row lays out across:
-// name and place, the figures as two columns, then fixed-width buttons, so
-// the figures line up from row to row.
+// name and place, the finds and rating in one column, then fixed-width
+// buttons, so they line up from row to row.
 
 const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-more:border-border-input'
 const DIVIDED = 'divide-y divide-border-subtle contrast-more:divide-border-input'
@@ -80,11 +81,21 @@ const NOTICE_WORDS = {
   up: (title) => `Put “${title}” back on the map.`,
 }
 
-// What a failed list change says, by which button it was.
+// What a failed list change says: which button it was, and why (no
+// connection, or the database refused, e.g. the cache was put back on the
+// map in another tab, which keeps it listed, so a reload shows the truth).
 const LIST_ERRORS = {
-  remove: 'Couldn’t remove it from your list. Check your connection and try again.',
-  undo: 'Couldn’t put it back. Check your connection and try again.',
-  putBack: 'Couldn’t put it back in your list. Check your connection and try again.',
+  remove: 'Couldn’t remove it from your list.',
+  undo: 'Couldn’t put it back.',
+  putBack: 'Couldn’t put it back in your list.',
+}
+const LIST_ERROR_FIX = {
+  network: 'Check your connection and try again.',
+  refused: 'Reload the page to see where it is now.',
+}
+function listErrorText(change) {
+  if (change?.status !== 'error') return null
+  return `${LIST_ERRORS[change.action]} ${LIST_ERROR_FIX[change.kind] ?? LIST_ERROR_FIX.network}`
 }
 
 // Ids the page moves focus to after a list change.
@@ -107,7 +118,7 @@ function RowError({ id, error }) {
 }
 
 // A cache's name and the line under it (its place and the day it was
-// hidden). Taken-down names are in Text Secondary.
+// added). Taken-down names are in Text Secondary.
 function CacheName({ cache, children }) {
   const place = describeCachePlace(cache)
   return (
@@ -121,37 +132,25 @@ function CacheName({ cache, children }) {
   )
 }
 
-// How many people found it and its average rating. Phones: one line ("3
-// finds   4.3 rating"). Desktop: two 64px columns, the number above its
-// word, so they line up down the card. Nothing when the totals didn't load.
+// How many people found it ("9 finds", the number in bold) and its
+// rating as everywhere else on the site (RatingSummary: "★ 4.3 (5)", or
+// "No ratings yet"). Phones: one line. Desktop: a 128px column, one above
+// the other, so they line up down the card. Taken-down rows grey them too,
+// like their names. Nothing when the totals didn't load.
 function CacheFigures({ cache }) {
   const figures = cacheFigures(cache)
   if (!figures) return null
   const { finds, rating } = figures
+  const live = cache.is_active
   return (
-    <dl className="flex gap-x-4 lg:shrink-0">
-      <div className="flex items-baseline gap-1 lg:w-16 lg:flex-col lg:gap-0">
-        <dt className="text-small text-text-secondary">{finds.label}</dt>
-        <dd className="order-first text-body-strong tabular-nums text-text-primary lg:text-heading">{finds.value}</dd>
-      </div>
-      <div className="flex items-baseline gap-1 lg:w-16 lg:flex-col lg:gap-0">
-        <dt className="text-small text-text-secondary">
-          {rating.value ? 'rating' : <><span className="lg:hidden">No ratings yet</span><span className="max-lg:hidden">rating</span></>}
-        </dt>
-        {/* With no ratings, phones say so in words alone (no empty number
-            to throw the line's baseline off). */}
-        <dd className={`order-first text-body-strong tabular-nums text-text-primary lg:text-heading ${rating.value ? '' : 'max-lg:hidden'}`}>
-          {rating.value ?? (
-            // Desktop keeps the column's shape with a dash; screen readers
-            // hear "rating: none yet".
-            <>
-              <span aria-hidden="true" className="text-text-secondary">–</span>
-              <span className="sr-only">none yet</span>
-            </>
-          )}
-        </dd>
-      </div>
-    </dl>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:w-32 lg:shrink-0 lg:flex-col lg:items-start">
+      <p className="whitespace-nowrap text-small text-text-secondary">
+        <span className={`font-bold tabular-nums ${live ? 'text-text-primary' : ''}`}>{finds.count}</span> {finds.label}
+      </p>
+      {/* RatingSummary draws its star and number in ink; on a taken-down
+          row its parts take Text Secondary instead. */}
+      <RatingSummary rating={rating} className={live ? '' : '*:text-text-secondary [&>svg]:fill-text-secondary'} />
+    </div>
   )
 }
 
@@ -207,7 +206,7 @@ function ActiveRow({ cache, slip, onPrint }) {
 function DownRow({ cache, change, onRemove }) {
   const errorId = `list-error-${cache.id}`
   const saving = change?.status === 'saving'
-  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  const error = listErrorText(change)
   return (
     <li className={`${ROW} ${FADE_IN}`}>
       <CacheName cache={cache}>
@@ -237,11 +236,12 @@ function DownRow({ cache, change, onRemove }) {
 function RemovedLine({ cache, change, onUndo }) {
   const errorId = `list-error-${cache.id}`
   const saving = change?.status === 'saving'
-  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  const error = listErrorText(change)
   return (
-    <li className={`flex flex-col px-4 py-2 lg:px-5 ${FADE_IN}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        <p className="min-w-0 wrap-break-word py-2.5 text-small text-text-secondary">
+    <li className={`flex flex-col px-4 py-1 lg:px-5 ${FADE_IN}`}>
+      {/* Undo stays at the right, even when the line wraps on a phone. */}
+      <div className="flex items-center justify-between gap-x-4">
+        <p className="min-w-0 flex-1 wrap-break-word py-2.5 text-small text-text-secondary">
           Removed “{cache.title}” from your list.
         </p>
         <button
@@ -250,7 +250,7 @@ function RemovedLine({ cache, change, onUndo }) {
           onClick={() => !saving && onUndo(cache)}
           aria-disabled={saving || undefined}
           aria-describedby={error ? errorId : undefined}
-          className={`${QUIET_BUTTON} -mr-2 h-11 px-3`}
+          className={`${QUIET_BUTTON} -mr-2 shrink-0 px-3`}
         >
           {saving ? 'Undoing…' : 'Undo'}
           <span className="sr-only"> removing {cache.title}</span>
@@ -261,16 +261,19 @@ function RemovedLine({ cache, change, onUndo }) {
   )
 }
 
-// A removed cache, under "Show removed caches". Once it's put back it says
-// so in its place (focus moves to that line), and it's in Taken down again.
+// A removed cache, under "Show removed caches", with "Edit" (putting it
+// back on the map there puts it back in the list too) and a quiet "Put
+// back in list". Once it's put back it says so in its place (focus moves
+// to that line, with a ring for keyboard users), and it's in Taken down
+// again.
 function RemovedRow({ cache, change, restored, onPutBack }) {
   const errorId = `list-error-${cache.id}`
   const saving = change?.status === 'saving'
-  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  const error = listErrorText(change)
   if (restored) {
     return (
       <li className={`px-4 py-4 lg:px-5 ${FADE_IN}`}>
-        <p id={restoredLineId(cache.id)} tabIndex={-1} className="flex items-start gap-2 text-small text-text-primary outline-none">
+        <p id={restoredLineId(cache.id)} tabIndex={-1} className="-mx-1 flex items-start gap-2 rounded-lg px-1 text-small text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
           <Check aria-hidden="true" size={18} strokeWidth={2.5} className="mt-px shrink-0" />
           <span className="min-w-0 wrap-break-word">“{cache.title}” is back in your list, under Taken down.</span>
         </p>
@@ -282,25 +285,33 @@ function RemovedRow({ cache, change, restored, onPutBack }) {
       <CacheName cache={cache}>
         <RowError id={errorId} error={error} />
       </CacheName>
-      <Button
-        variant="secondary"
-        onClick={() => !saving && onPutBack(cache)}
-        aria-disabled={saving || undefined}
-        aria-describedby={error ? errorId : undefined}
-        className="aria-disabled:cursor-wait lg:w-40 lg:shrink-0"
-      >
-        {saving ? 'Putting it back…' : 'Put back in list'}
-        <span className="sr-only"> {cache.title}</span>
-      </Button>
+      <CacheFigures cache={cache} />
+      <RowActions>
+        <EditButton cache={cache} />
+        <button
+          type="button"
+          onClick={() => !saving && onPutBack(cache)}
+          aria-disabled={saving || undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`${QUIET_BUTTON} min-w-0 max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40`}
+        >
+          {saving ? 'Putting it back…' : 'Put back in list'}
+          <span className="sr-only"> {cache.title}</span>
+        </button>
+      </RowActions>
     </li>
   )
 }
 
-// A group's heading, with how many caches are in it after the words.
+// A group's heading, with how many caches are in it after the words
+// (screen readers hear "On the map, 2 caches").
 function GroupHeading({ id, title, count }) {
   return (
     <h2 id={id} className="text-heading text-text-primary">
-      {title} <span className="font-normal tabular-nums text-text-secondary">{count}</span>
+      {title}
+      <span className="sr-only">,</span>{' '}
+      <span className="font-normal tabular-nums text-text-secondary">{count}</span>
+      <span className="sr-only"> {count === 1 ? 'cache' : 'caches'}</span>
     </h2>
   )
 }
@@ -337,11 +348,16 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
   const [showRemoved, setShowRemoved] = useState(false)
   const { active, removed } = groupMyCaches(caches)
   // Caches removed during this visit keep their place in Taken down (as the
-  // "Removed …" line), and ones put back keep theirs under the removed
-  // ones (as "back in your list"), so nothing jumps.
+  // "Removed …" line, with Undo) and stay out of the removed ones until the
+  // page loads again, so each cache is in one place and the counts match
+  // what's shown. Ones put back keep their place under the removed ones (as
+  // "back in your list"), so nothing jumps.
   const down = caches.filter((cache) => !cache.is_active && (!cache.archived || justRemoved.has(cache.id)))
-  const removedShown = caches.filter((cache) => !cache.is_active && (cache.archived || restored.has(cache.id)))
+  const removedShown = caches.filter(
+    (cache) => !cache.is_active && ((cache.archived && !justRemoved.has(cache.id)) || restored.has(cache.id)),
+  )
   const downCount = down.filter((cache) => !cache.archived).length
+  const removedCount = removed.filter((cache) => !justRemoved.has(cache.id)).length
 
   return (
     <div className="flex flex-col gap-8 lg:gap-10">
@@ -370,7 +386,7 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
           <div className="flex flex-col gap-1">
             <GroupHeading id="taken-down" title="Taken down" count={downCount} />
             <p className="text-small text-text-secondary">
-              Finders can’t see these. Edit one to put it back on the map, or remove it from this list. Its finds stay in
+              Finders can’t see these. Edit one to put it back on the map, or remove it from this list. Their finds stay in
               everyone’s journals.
             </p>
           </div>
@@ -387,7 +403,10 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
       )}
 
       {removedShown.length > 0 && (
-        <section aria-label="Removed caches" className="flex flex-col items-start gap-3">
+        <section aria-labelledby="removed-heading" className="flex flex-col items-start gap-3">
+          {/* The toggle is the section's heading, so people moving by
+              heading find it too. */}
+          <h2 id="removed-heading" className="text-label">
           <button
             type="button"
             onClick={() => setShowRemoved((open) => !open)}
@@ -396,7 +415,8 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
             className={`${QUIET_BUTTON} -ml-4 gap-1.5`}
           >
             {showRemoved ? 'Hide removed caches' : 'Show removed caches'}{' '}
-            <span className="font-normal tabular-nums text-text-secondary">({removed.length})</span>
+            {/* No "(0)" once every removed cache has been put back. */}
+            {removedCount > 0 && <span className="font-normal tabular-nums text-text-secondary">({removedCount})</span>}
             <ChevronDown
               aria-hidden="true"
               size={18}
@@ -404,10 +424,11 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
               className={`motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out ${showRemoved ? 'rotate-180' : ''}`}
             />
           </button>
+          </h2>
           {showRemoved && (
             <div id="removed-caches" className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
               <p className="text-small text-text-secondary">
-                Taken down and off your list. Put one back to edit it again.
+                Taken down and removed from your list. Put one back in the list, or edit it to put it back on the map.
               </p>
               <ul className={`${CARD} ${DIVIDED}`}>
                 {removedShown.map((cache) => (
@@ -500,8 +521,8 @@ function MyCachesPage() {
     setChanges((current) => ({ ...current, [cache.id]: { action, status: 'saving' } }))
     try {
       await mine.setArchived(cache.id, archived)
-    } catch {
-      setChanges((current) => ({ ...current, [cache.id]: { action, status: 'error' } }))
+    } catch (error) {
+      setChanges((current) => ({ ...current, [cache.id]: { action, status: 'error', kind: listErrorKind(error) } }))
       return
     }
     setChanges(({ [cache.id]: _done, ...rest }) => rest)

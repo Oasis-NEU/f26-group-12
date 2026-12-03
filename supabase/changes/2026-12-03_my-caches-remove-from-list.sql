@@ -1,7 +1,6 @@
 -- My caches: let hiders clear a taken-down cache off their list.
 --
--- NOT APPLIED YET. Run it once in the Supabase SQL Editor before merging
--- the My caches redesign (the page asks for the new column).
+-- ALREADY APPLIED to the live database on 2026-12-03. Don't run it again.
 --
 -- Why: My caches kept every cache you ever hid, so old taken-down ones
 -- piled up under the active ones. Caches are never deleted (their finds

@@ -368,7 +368,7 @@ Still to do:
 
 Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is applied (2026-12-03). The live database had lost SELECT and UPDATE on `profiles` (not from any change file), so the Profile page couldn't load and the account menu showed no name; it restores them, with UPDATE on `username` only.
 
-My caches: `supabase/changes/2026-12-03_my-caches-remove-from-list.sql` is **not applied yet**. Run it before merging the My caches redesign: the page asks for the new `archived` column, and says "Your caches couldn't load" until it exists.
+My caches: `supabase/changes/2026-12-03_my-caches-remove-from-list.sql` is applied (2026-12-03): `caches.archived`, its trigger and the owners' UPDATE on it.
 
 Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 

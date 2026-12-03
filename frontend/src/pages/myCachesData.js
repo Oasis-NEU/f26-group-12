@@ -36,7 +36,7 @@ export async function loadMyCaches(supabase, userId) {
 
   const caches = (listResult.data ?? []).map((cache) => ({
     ...cache,
-    stats: stats ? (stats.get(cache.id) ?? { finds: 0, averageRating: null }) : null,
+    stats: stats ? (stats.get(cache.id) ?? { finds: 0, averageRating: null, ratingCount: 0 }) : null,
   }))
 
   // Active caches first, taken-down ones after. Within each group the newest
@@ -44,7 +44,7 @@ export async function loadMyCaches(supabase, userId) {
   return caches.sort((a, b) => Number(b.is_active) - Number(a.is_active))
 }
 
-// A Map of cache id -> { finds, averageRating } for the signed-in hider's
+// A Map of cache id -> { finds, averageRating, ratingCount } for the signed-in hider's
 // caches, or null if it couldn't be loaded.
 async function loadCacheStats(supabase) {
   try {
@@ -56,6 +56,7 @@ async function loadCacheStats(supabase) {
         {
           finds: Number(row.find_count) || 0,
           averageRating: row.rating_count > 0 && row.average_rating != null ? Number(row.average_rating) : null,
+          ratingCount: Number(row.rating_count) || 0,
         },
       ]),
     )
@@ -64,33 +65,30 @@ async function loadCacheStats(supabase) {
   }
 }
 
-// The grey line under a cache's name: its place and when it was hidden,
-// e.g. "Back Bay Fens · Hidden Nov 12", or just one of them. now is for
-// tests.
+// The grey line under a cache's name: its place and the day it was added
+// to the map, e.g. "Back Bay Fens · Added Nov 12", or just one of them.
+// ("Added", not "Hidden": on a taken-down cache "hidden" would read like
+// the day it came down.) now is for tests.
 export function describeCachePlace(cache, now = new Date()) {
   const parts = []
   const place = cache.location_name?.trim()
   if (place) parts.push(place)
-  const hidden = findDateText(cache.created_at, now)
-  if (hidden) parts.push(`Hidden ${hidden}`)
+  const added = findDateText(cache.created_at, now)
+  if (added) parts.push(`Added ${added}`)
   return parts.join(' · ')
 }
 
-// The two numbers beside each cache: how many people found it and its
-// average rating, each as { value, label }, e.g. { value: '3', label:
-// 'finds' } and { value: '4.3', label: 'average rating' }. The rating's
-// value is null with no ratings yet ({ value: null, label: 'No ratings
-// yet' }). null when the totals didn't load, so the page never says "0
-// finds" by mistake.
+// What each row shows beside the name: how many people found it ({
+// count, label }, e.g. { count: 3, label: 'finds' }) and its rating in the
+// shape RatingSummary takes ({ average, count }; average is null with no
+// ratings yet). null when the totals didn't load, so the page never says
+// "0 finds" by mistake.
 export function cacheFigures(cache) {
   const stats = cache.stats
   if (!stats) return null
   return {
-    finds: { value: String(stats.finds), label: stats.finds === 1 ? 'find' : 'finds' },
-    rating:
-      stats.averageRating === null
-        ? { value: null, label: 'No ratings yet' }
-        : { value: stats.averageRating.toFixed(1), label: 'average rating' },
+    finds: { count: stats.finds, label: stats.finds === 1 ? 'find' : 'finds' },
+    rating: { average: stats.averageRating, count: stats.ratingCount ?? 0 },
   }
 }
 
@@ -103,6 +101,14 @@ export function groupMyCaches(caches) {
     down: caches.filter((cache) => !cache.is_active && !cache.archived),
     removed: caches.filter((cache) => !cache.is_active && cache.archived),
   }
+}
+
+// Why a list change failed: 'network' when HuskyCache couldn't be reached,
+// else 'refused' (the database said no, or saved nothing, e.g. the cache
+// was put back on the map in another tab, which keeps it listed).
+export function listErrorKind(error) {
+  const message = String(error?.message ?? '')
+  return error?.name === 'TypeError' || /failed to fetch|network|load failed/i.test(message) ? 'network' : 'refused'
 }
 
 // "Remove from list" (archived true) and "Put back in list" (false) for one
