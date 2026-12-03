@@ -18,6 +18,7 @@ export const FADE_IN = 'transition-opacity duration-150 ease-out starting:opacit
 // Ids the pages move focus to when a field needs fixing.
 export const LOCATION_BUTTON_ID = 'use-my-location'
 export const DIFFICULTY_FIRST_ID = 'difficulty-1'
+export const PHOTO_BUTTON_ID = 'cache-photo-button'
 
 // Enter in a one-line field moves to the next field instead of saving the
 // whole form (the keyboard's Go would otherwise save half a cache). Only

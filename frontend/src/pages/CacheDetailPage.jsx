@@ -4,6 +4,7 @@ import FavoriteButton from '../components/FavoriteButton.jsx'
 import MapPin from '../components/MapPin.jsx'
 import { FOCUS_RING } from '../components/focusRing.js'
 import SiteHeader from '../components/SiteHeader.jsx'
+import { cachePhotoUrl } from '../lib/cachePhoto.js'
 import { useCacheDetail } from '../lib/useCacheDetail.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
 import { contourRing } from './cacheDetail/contours.js'
@@ -76,7 +77,10 @@ function CacheDetails({ cacheId, detail }) {
   // still be hunted. If the map can't load (offline, say), fall back to the
   // empty photo frame.
   const [mapFailed, setMapFailed] = useState(false)
-  const showMap = !cache.image && cache.is_active && !mapFailed && Boolean(cacheCoordinates(cache))
+  // A photo that can't load (deleted, or the storage down) counts as none.
+  const [photoFailed, setPhotoFailed] = useState(false)
+  const hasPhoto = Boolean(cachePhotoUrl(cache.image)) && !photoFailed
+  const showMap = !hasPhoto && cache.is_active && !mapFailed && Boolean(cacheCoordinates(cache))
   const action = <FindAction cacheId={cacheId} find={find} isHider={detail.isHider} checking={detail.findChecking} />
   // With no hints (or if they failed to load) there's no trail to end at the
   // cache, so the card shows a plain divider and button instead.
@@ -100,17 +104,17 @@ function CacheDetails({ cacheId, detail }) {
               <div className="relative">
                 {/* A photo has no pin of its own (see below), so the rings circle
                     the photo's middle, as they circle the mini map's pin. */}
-                <PinContours centered={showMap || Boolean(cache.image)} />
+                <PinContours centered={showMap || hasPhoto} />
                 {showMap ? (
                   <CacheMiniMap cache={cache} found={found} onFail={() => setMapFailed(true)} />
                 ) : (
-                  <CachePhoto cache={cache} />
+                  <CachePhoto cache={cache} failed={photoFailed} onFail={() => setPhotoFailed(true)} />
                 )}
                 {/* The corner pin, only on the empty frame. On a photo it could be
                     read as "the cache is hidden here in the picture", so photos get
                     none. The mini map has its own pin at the spot. A taken-down
                     cache isn't something to find, so it gets no red pin. */}
-                {cache.is_active && !showMap && !cache.image && (
+                {cache.is_active && !showMap && !hasPhoto && (
                   <MapPin found={found} className="absolute bottom-3 left-3 lg:bottom-5 lg:left-5" />
                 )}
               </div>

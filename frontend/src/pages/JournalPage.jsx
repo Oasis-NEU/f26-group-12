@@ -11,6 +11,7 @@ import { FOCUS_RING } from '../components/focusRing.js'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { placeName } from '../lib/cacheSearch.js'
 import { describeFindSaveError, foundDateText, foundLabel, journalTotals, pointsLabel } from '../lib/journal.js'
+import { cachePhotoUrl } from '../lib/cachePhoto.js'
 import { NOTE_MAX_LENGTH } from '../lib/logFind.js'
 import { useJournal } from '../lib/useJournal.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
@@ -471,6 +472,8 @@ function JournalEntry({ find, onRate, onSaveNote }) {
   const { cache } = find
   const open = Boolean(cache?.is_active)
   const title = cache?.title ?? 'A taken-down cache'
+  // Their own photo from the find, if any, else the cache's (the small copy).
+  const entryPhoto = find.photo || cachePhotoUrl(cache?.image, { thumb: true })
   const metaId = useId()
   const difficultyId = useId()
   const titleText = 'wrap-break-word text-body-strong text-text-primary'
@@ -552,7 +555,7 @@ function JournalEntry({ find, onRate, onSaveNote }) {
           : ''
       }`}
     >
-      <EntryPhoto key={find.photo || cache?.image || 'none'} src={find.photo || cache?.image} />
+      <EntryPhoto key={entryPhoto || 'none'} src={entryPhoto} />
       <div className="flex flex-col gap-3 p-4 lg:p-5">
         <div className="flex flex-col gap-1">
           <h2 className={titleText}>
@@ -705,7 +708,7 @@ function FavoritesPanel({ favorites, saved, foundIds, keptIds, onToggle }) {
             title={cache.title}
             location={placeName(cache.location_name)}
             difficulty={cache.difficulty}
-            image={cache.image}
+            image={cachePhotoUrl(cache.image, { thumb: true })}
             // Left out (undefined) if the ratings couldn't load, so no cache
             // looks unrated by mistake.
             rating={favorites.ratings ? (favorites.ratings[cache.id] ?? { average: null, count: 0 }) : undefined}

@@ -30,13 +30,13 @@ Core:
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist.
 - Street addresses and named places in the header search and the phone/tablet map's own search box (2026-12-02): picking one opens the map there (`/map?near=lat,lng&label=…`) with the nearest caches first; picking a cache still opens its page. They come from Photon, Komoot's free OpenStreetMap geocoder (see decisions for what that sends); wherever they're suggested, the box says "Addresses are looked up with Photon by Komoot · © OpenStreetMap". The phone box still filters the list as you type.
 - Distances on the map (2026-12-02): with an address picked (`?near=`), or after "Show my location", every cache's list card, the desktop popup and the phone card say how far it is ("350 m · 4 min walk"), measured from the address if there is one, or else from the person. With only the person's position, the list is nearest to them first ("Nearest to you first"), with "Show newest first" to go back. The position stays in the browser (see decisions).
+- Cache photos (2026-12-03): an optional photo on Hide a cache and Edit cache ("Photo (optional)", with "Add a photo", then "Change photo" and "Remove photo"). Any photo the browser can open works (JPEG, PNG, WebP, GIF; HEIC on Safari). It's shrunk on the device and saved again as two JPEGs (1600px for the cache page, 800px for cards and the Journal), which drops the photo's location data. Saving uploads it to the public `cache-photos` bucket first ("Uploading the photo…"), into the hider's own folder. Photos aren't checked or reviewed, and there's no report button (decided 2026-12-03, see decisions). Replacing or removing a photo on Edit cache deletes the old files, and "Put the old photo back" undoes a change before saving.
 - Score and leaderboard: each find earns its cache's difficulty at the moment it's logged, stored on the find (`finds.points`); your points are those added up. The account menu, the Journal, "Find logged!" and the leaderboard all add up the same column, so they agree, and a hider changing the difficulty later doesn't change anyone's points. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
-Next (as of 2026-12-02), in order. Each is its own `feature/` branch:
-1. **Cache photos** (`feature/cache-photos`): an optional photo on Hide a cache and Edit cache, resized in the browser and re-encoded so the photo's location data (EXIF GPS) isn't stored; small thumbnails for cards; photos limited to our own Supabase Storage bucket (store the storage path, not a link). Needs the bucket set up in the dashboard first. Until then, `create_cache` refuses photos and hiders can't set `caches.image`.
-2. **Profile page:** your username, points, finds and caches hidden, with Edit username and Log out. Check Figma for a sketch first.
-3. **Split Hide a cache in two:** "Get your slip" at home (reserves the code, prints the slip), then "Place it" at the spot (pin and save). The cache only goes on the map once it's placed. Needs a database change, and touches the same form as cache photos, so it comes after.
-4. **"Find logged!" points redesign:** ask what isn't working about the points card first, then mock up 2 or 3 versions.
+Next (as of 2026-12-03), in order. Each is its own `feature/` branch:
+1. **Profile page:** your username, points, finds and caches hidden, with Edit username and Log out. Check Figma for a sketch first.
+2. **Split Hide a cache in two:** "Get your slip" at home (reserves the code, prints the slip), then "Place it" at the spot (pin and save). The cache only goes on the map once it's placed. Needs a database change, and touches the same form as cache photos, so it comes after.
+3. **"Find logged!" points redesign:** ask what isn't working about the points card first, then mock up 2 or 3 versions.
 
 Site quality (last, one or two branches):
 - About us and Contact pages, linked from the landing footer (needs a contact email or form decided).
@@ -61,7 +61,7 @@ Frontend goals: great design, clean and easy UI, fast.
 
 - **Frontend:** React + Vite + Tailwind
 - **Database:** Supabase (Postgres), accessed from React with `@supabase/supabase-js`
-- **Server-side:** Supabase Edge Functions in supabase/functions/ (Deno). No separate backend folder.
+- **Server-side:** Supabase Edge Functions in supabase/functions/ (Deno). No separate backend folder. None are deployed yet.
 - Supabase URL and public key live in `frontend/.env.local` (copied from `frontend/.env.example`), which must stay in `.gitignore`. Share keys privately, never in the repo.
 - **Routing:** React Router (`react-router` package, not `react-router-dom`)
 - **Maps:** MapLibre (`maplibre-gl`, drawn through `react-map-gl/maplibre`) with OpenFreeMap's free vector street map, restyled in `frontend/src/lib/mapStyle.js`. No API key, account or card; the map's credits (OpenFreeMap, OpenMapTiles, OpenStreetMap) must stay visible. All three maps go through `components/BaseMap.jsx`.
@@ -113,7 +113,7 @@ A profile is created automatically on signup by the `on_auth_user_created` trigg
 | latitude / longitude | float8 | required, must be real coordinates (−90 to 90, −180 to 180) |
 | location_name | text | optional, e.g. "near Snell Library", up to 80 characters |
 | difficulty | int2 | required, default 1, check 1–5 |
-| image | text | optional, photo URL. Can't be set for now (2026-12-02): `create_cache` refuses `p_image` and hiders have no UPDATE on it, since a link could point at anyone's server. Photo upload brings it back, limited to our own storage. |
+| image | text | optional. A photo's path in the `cache-photos` bucket, `<user id>/<photo id>.jpg` (its small copy is `<photo id>-thumb.jpg` beside it), or a photo that ships with the site (`/assets/krentzman-quad.jpeg`). Never a link: a CHECK allows only those two shapes, and a trigger (`caches_image_check`) only allows a new photo that's in the hider's own folder and really in the bucket. `frontend/src/lib/cachePhoto.js` turns it into a link (`cachePhotoUrl`). |
 | is_active | bool | default true; set false instead of deleting |
 | created_by | uuid | FK → `profiles.id`, nullable, default `auth.uid()`, on delete **set null** |
 
@@ -157,6 +157,9 @@ Unique constraint `one_find_per_person` on (`cache_id`, `finder_id`): a person c
 
 One row per wrong code, so `log_find` can allow only 10 per person per cache per hour. Nobody can read or change it (RLS on, no policies, no grants); only `log_find` uses it, and it forgets rows after a day.
 
+### Storage: `cache-photos` bucket
+Public (anyone can view the photos), JPEG only, at most 2 MB a file. Logged-in people can upload only into their own folder, only with the site's file names (`<photo id>.jpg`, `<photo id>-thumb.jpg`), and never over an existing file. They can see and delete the files in their own folder (Edit cache deletes a photo it replaced). Set up by `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql`.
+
 ### `saved_caches` (favourites)
 | column | type | notes |
 |---|---|---|
@@ -181,10 +184,10 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 | function | what it does | returns |
 |---|---|---|
 | `generate_secret_code()` | a fresh random code, for the "New code" button | `'K7MQ2X'` |
-| `create_cache(p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_image, p_hints, p_secret_code)` | saves the cache, up to 3 hints (array of text, blanks skipped), and its code in one step. `p_secret_code` is optional (random if left out). At most 10 new caches per person per day ("You can hide up to 10 caches a day. Try again tomorrow."). `p_image` must be left out for now. | `{ cache_id, secret_code }` |
+| `create_cache(p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_image, p_hints, p_secret_code)` | saves the cache, up to 3 hints (array of text, blanks skipped), and its code in one step. `p_secret_code` is optional (random if left out). At most 10 new caches per person per day ("You can hide up to 10 caches a day. Try again tomorrow."). `p_image`: an uploaded photo's path (`uploadPhoto` in `lib/cachePhoto.js`), or left out. | `{ cache_id, secret_code }` |
 | `log_find(p_cache_id, p_secret_code, p_rating, p_journal_note, p_photo)` | checks the code, then saves the find with its points. Codes are case-insensitive. 10 wrong codes per person per cache per hour, then it's locked until the oldest is an hour old. | `{ status: 'found', find_id, points }`, `{ status: 'wrong-code', tries_left }` or `{ status: 'too-many-tries', retry_at }` |
 | `my_cache_stats()` | for each of your own caches (taken-down ones too): how many people found it and its average rating. Totals only, never who. For My caches. | rows of `{ cache_id, find_count, average_rating, rating_count }` |
-| `update_cache(p_cache_id, p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_hints)` | Edit cache's save: the cache's details and its hints (replaced; up to 3, blanks skipped) all or nothing. Runs with your own permissions, so only on your own cache; raises "Nothing was saved." otherwise. Doesn't touch the code, `is_active` or `image`. | nothing |
+| `update_cache(p_cache_id, p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_hints, p_change_image, p_image)` | Edit cache's save: the cache's details, photo and hints (replaced; up to 3, blanks skipped) all or nothing. The photo only changes when `p_change_image` is true (to `p_image`, an uploaded photo's path; null removes it). Runs with your own permissions, so only on your own cache; raises "Nothing was saved." otherwise. Doesn't touch the code or `is_active`. Photo arguments added in `supabase/changes/2026-12-03_cache-photos.sql`. | nothing |
 | `cache_ratings(p_cache_ids)` | each active cache's average rating (one decimal, `null` if unrated) and number of ratings. Totals only, never who rated what or how many found it. Leave `p_cache_ids` out for every cache. | rows of `{ cache_id, average_rating, rating_count }` |
 | `leaderboard(p_limit)` | everyone with at least one find, ranked by points (their finds' `points` added up; taken-down caches still count). Ties share a rank (1, 2, 2, 4). The top `p_limit` people (default 50, at most 100; on equal points, whoever reached that score first makes the list, then username), with `in_top` true, plus your own row last (`in_top` false) if you're logged in and outside the top. No user ids: `is_me` marks your row. Never says which caches anyone found, or when. Added in `supabase/changes/2026-11-27_leaderboard.sql`; adds up `finds.points` since 2026-12-02. | rows of `{ rank, username, points, finds, is_me, in_top }` |
 
@@ -241,6 +244,17 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
   to save in separate steps). It's SECURITY INVOKER, so it can only do
   what the hider could already do directly, and it raises "Nothing was
   saved." when RLS lets nothing through (RLS blocks updates silently).
+- **Cache photos aren't checked or reviewed** (2026-12-03). An automatic
+  check with Claude needed paid API credits, and a review queue with a
+  report button was too much to build before Demo Day, so hiders' photos
+  go up as they are. Anyone logged in can post a photo that everyone can
+  see, so the team removes anything inappropriate by hand (Supabase →
+  Storage → cache-photos, or set the cache's `image` to null). What's
+  still enforced: photos are shrunk and saved again on the device (so
+  their location data is dropped), they can only go in the uploader's own
+  folder as JPEGs of at most 2 MB, and a cache can only use a photo from
+  its own hider's folder, never a link. A check or reports can be added
+  later without changing how photos are stored.
 - **My caches shows find counts and average ratings from
   `my_cache_stats`** (2026-12-02). The `finds` SELECT policy is own-rows
   only, so the page can't count other people's finds itself. If the totals
@@ -334,11 +348,14 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 | `hints` | anyone who can see the cache | the cache's creator can add, edit, remove |
 | `finds` | users see only their own | add via `log_find` only; users can edit rating / note / photo on their own (not `points`) |
 | `find_attempts` | nobody | only `log_find` |
+| storage `cache-photos` | anyone (public photos) | logged-in people upload to and delete from their own folder only; no check or review |
 | `messages` | nobody yet (locked) | nobody yet |
 
 Still to do:
 - Messages policies, once messaging is built.
 - Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
+
+Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 
 Before Demo Day (Supabase dashboard and hosting):
 - Authentication → Email Templates → Magic Link: include `{{ .Token }}`, so "Email me a code instead" sends a code (otherwise it sends a link).

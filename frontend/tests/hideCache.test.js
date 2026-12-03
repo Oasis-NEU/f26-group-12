@@ -61,11 +61,34 @@ test('createCache sends tidy values and returns the id and code', async () => {
         p_difficulty: 3,
         p_description: null,
         p_location_name: 'Back Bay Fens',
+        p_image: null,
         p_hints: ['Under the bridge', 'Look up'],
         p_secret_code: 'K7MQ2X',
       },
     ],
   ])
+})
+
+test('createCache sends a checked photo’s path', async () => {
+  const calls = []
+  const fake = {
+    rpc: async (name, args) => {
+      calls.push(args)
+      return { data: { cache_id: 'c1', secret_code: 'K7MQ2X' }, error: null }
+    },
+  }
+  const path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg'
+  await createCache(fake, {
+    title: 'Fens fox',
+    description: '',
+    locationName: '',
+    position: { lat: 42.34, lng: -71.09 },
+    difficulty: 3,
+    hints: [],
+    secretCode: 'K7MQ2X',
+    image: path,
+  })
+  assert.equal(calls[0].p_image, path)
 })
 
 test('create_cache errors become what the page shows', () => {

@@ -7,14 +7,23 @@ import DescriptionField from '../components/cacheForm/DescriptionField.jsx'
 import DifficultyPicker from '../components/cacheForm/DifficultyPicker.jsx'
 import FormSection from '../components/cacheForm/FormSection.jsx'
 import HintsSection from '../components/cacheForm/HintsSection.jsx'
+import PhotoSection from '../components/cacheForm/PhotoSection.jsx'
+import { usePhotoField } from '../components/cacheForm/usePhotoField.js'
 import WhereSection from '../components/cacheForm/WhereSection.jsx'
-import { DIFFICULTY_FIRST_ID, LOCATION_BUTTON_ID, RISE_IN, moveToNextField } from '../components/cacheForm/formStyles.js'
+import {
+  DIFFICULTY_FIRST_ID,
+  LOCATION_BUTTON_ID,
+  PHOTO_BUTTON_ID,
+  RISE_IN,
+  moveToNextField,
+} from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import MapPin from '../components/MapPin.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import TextField from '../components/TextField.jsx'
+import { describePhotoError, uploadPhoto } from '../lib/cachePhoto.js'
 import {
   SAVE_TIMEOUT_MS,
   TITLE_MAX_LENGTH,
@@ -37,12 +46,13 @@ import { contourRing } from './cacheDetail/contours.js'
 // /caches/new".
 //
 // The hider sets where it is (a pin on the map, or their current location),
-// names and describes it, picks a difficulty, adds up to 3 hints, and gets
-// a secret code (the refresh button inside its box makes another).
-// create_cache saves it all together. Then "Cache hidden!" shows the code
-// once more, with a copy button for phones and "Print a slip" (a page with
-// the cache’s name, its code and a line telling finders what to do; the
-// form pieces and the slip are shared with Edit cache and My caches, in
+// names and describes it, picks a difficulty, can add a photo of the area
+// and up to 3 hints, and gets a secret code (the refresh button inside its
+// box makes another). Saving uploads the photo first (lib/cachePhoto.js),
+// then create_cache saves it all together. Then
+// "Cache hidden!" shows the code once more, with a copy button for phones
+// and "Print a slip" (a page with the cache’s name, its code and a line
+// telling finders what to do; the form pieces and the slip are shared with Edit cache and My caches, in
 // components/cacheForm/ and components/CacheSlip.jsx).
 //
 // The form is kept for this tab as they type, and so is "Cache hidden!"
@@ -296,7 +306,11 @@ function AddCachePage() {
   // A save problem: { message, mayHaveSaved } or null. mayHaveSaved (a slow
   // save) adds a link to My caches, so they check before trying again.
   const [formError, setFormError] = useState(null)
-  const [submitting, setSubmitting] = useState(false)
+  // null, 'photo' (the photo is being uploaded) or 'saving'.
+  const [stage, setStage] = useState(null)
+  const submitting = stage !== null
+  // The photo, kept apart from the form: it isn't kept in the tab's draft.
+  const photoField = usePhotoField()
   // After saving: { cacheId, secretCode, title }, kept for this tab.
   const [hidden, setHidden] = useState(readHidden)
   // Set when the login ran out mid-form.
@@ -344,14 +358,46 @@ function AddCachePage() {
       requestAnimationFrame(() => document.getElementById(target)?.focus())
       return
     }
-    setSubmitting(true)
+    if (photoField.preparing) {
+      photoField.setError('The photo is still getting ready. Try again in a moment.')
+      requestAnimationFrame(() => document.getElementById(PHOTO_BUTTON_ID)?.focus())
+      return
+    }
+
+    // The photo first: if it can't be uploaded, nothing is saved, and the
+    // hider can try again or remove it. Once uploaded, it's kept, so if the
+    // save below fails, trying again doesn't upload it twice.
+    let image = null
+    const { photo } = photoField
+    if (photo?.kind === 'new') {
+      setStage('photo')
+      photoField.setError('')
+      try {
+        image = await uploadPhoto(supabase, photo)
+        photoField.markUploaded(image)
+      } catch (error) {
+        setStage(null)
+        if (error?.kind === 'signed-out') {
+          setNeedsLogin(true)
+        } else {
+          photoField.setError(describePhotoError(error))
+          requestAnimationFrame(() => document.getElementById(PHOTO_BUTTON_ID)?.focus())
+        }
+        return
+      }
+    } else if (photo?.kind === 'uploaded') {
+      image = photo.path
+    }
+
+    setStage('saving')
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS)
     try {
-      const saved = await createCache(supabase, form, controller.signal)
+      const saved = await createCache(supabase, { ...form, image }, controller.signal)
       const result = { ...saved, title: form.title.trim() }
       saveHidden(result)
       clearDraft()
+      photoField.reset()
       setHidden(result)
       window.scrollTo({ top: 0 })
     } catch (error) {
@@ -360,7 +406,7 @@ function AddCachePage() {
       else setFormError({ message, mayHaveSaved: kind === 'timeout' })
     } finally {
       clearTimeout(timer)
-      setSubmitting(false)
+      setStage(null)
     }
   }
 
@@ -368,6 +414,7 @@ function AddCachePage() {
     clearHidden()
     clearDraft()
     setForm(emptyForm())
+    photoField.reset()
     setFormVersion((count) => count + 1)
     setProblems({})
     setFormError(null)
@@ -388,7 +435,7 @@ function AddCachePage() {
         aria-disabled={submitting || undefined}
         className={`aria-disabled:cursor-wait ${className}`}
       >
-        {submitting ? 'Hiding…' : 'Hide this cache'}
+        {stage === 'photo' ? 'Uploading the photo…' : stage === 'saving' ? 'Hiding…' : 'Hide this cache'}
       </Button>
     )
   }
@@ -509,6 +556,7 @@ function AddCachePage() {
                   error={problems.difficulty}
                 />
               </FormSection>
+              <PhotoSection field={photoField} busy={submitting} />
               <HintsSection hints={form.hints} onChange={(value) => update('hints', value)} />
               <SecretCodeSection code={form.secretCode} onChangeCode={(value) => update('secretCode', value)} />
               {/* Desktop: the buttons sit right under the form, with any save

@@ -23,6 +23,7 @@ import { useAddressSuggestions } from '../lib/useAddressSuggestions.js'
 import { useMapData } from '../lib/useMapData.js'
 import { useMyLocation } from '../lib/useMyLocation.js'
 import { useSettledPoint } from '../lib/useSettledPoint.js'
+import { cachePhotoUrl } from '../lib/cachePhoto.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
 import { cacheCoordinates } from './cacheDetail/coords.js'
 import { filterCaches, orderCaches } from './mapData.js'
@@ -1166,7 +1167,7 @@ function MapPage() {
                       title={cache.title}
                       location={placeName(cache.location_name)}
                       difficulty={cache.difficulty}
-                      image={cache.image}
+                      image={cachePhotoUrl(cache.image, { thumb: true })}
                       rating={ratingFor(cache.id)}
                       distance={distanceFor(cache)}
                       corner={favoriteButtonFor(cache)}

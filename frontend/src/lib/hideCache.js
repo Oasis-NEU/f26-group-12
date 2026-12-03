@@ -48,10 +48,12 @@ export function checkCacheForm({ title, position, difficulty }) {
   return problems
 }
 
-// Saves the cache. Returns { cacheId, secretCode }. signal (from an
-// AbortController) lets the page stop waiting after SAVE_TIMEOUT_MS.
+// Saves the cache. Returns { cacheId, secretCode }. values.image is a
+// photo's path (from uploadPhoto in cachePhoto.js), or null. signal
+// (from an AbortController) lets the page stop waiting after
+// SAVE_TIMEOUT_MS.
 export async function createCache(supabase, values, signal) {
-  const { title, description, locationName, position, difficulty, hints, secretCode } = values
+  const { title, description, locationName, position, difficulty, hints, secretCode, image = null } = values
   let request = supabase.rpc('create_cache', {
     p_title: title.trim(),
     p_latitude: position.lat,
@@ -59,6 +61,7 @@ export async function createCache(supabase, values, signal) {
     p_difficulty: difficulty,
     p_description: description.trim() || null,
     p_location_name: locationName.trim() || null,
+    p_image: image,
     p_hints: hints.map((hint) => hint.trim()).filter(Boolean),
     p_secret_code: secretCode,
   })

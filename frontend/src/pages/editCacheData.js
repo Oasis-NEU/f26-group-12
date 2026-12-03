@@ -5,7 +5,7 @@ import { MAX_HINTS } from '../lib/hideCache.js'
 // them.
 
 const EDIT_CACHE_COLUMNS =
-  'id,title,description,location_name,difficulty,latitude,longitude,is_active,created_by'
+  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,created_by'
 
 export async function loadCacheForEdit(supabase, cacheId) {
   const { data: cache, error } = await supabase
@@ -102,6 +102,14 @@ export function formSnapshot(form) {
   ])
 }
 
+// The photo field (usePhotoField) as one value, for telling whether it has
+// changed: null, the saved or uploaded photo's path, or "new" for one chosen
+// but not uploaded yet.
+export function photoSnapshot(photo) {
+  if (!photo) return null
+  return photo.kind === 'new' ? 'new' : photo.path
+}
+
 // Thrown when a save changed nothing. The database (RLS) doesn't send an
 // error when it blocks an update: it just changes nothing, so without this
 // the page would say "saved" when nothing was.
@@ -135,11 +143,15 @@ async function updateCacheRow(supabase, cacheId, values, signal) {
 }
 
 // Saves the form with the update_cache database function
-// (supabase/changes/2026-12-02_data-fixes.sql): the cache's details and its
+// (supabase/changes/2026-12-03_cache-photos.sql): the cache's details and its
 // hints together, all or nothing, so a dropped signal can't leave half of
 // it saved. It runs with the hider's own permissions, and says "Nothing was
 // saved." when the cache isn't theirs (the rules let nothing through, which
 // on its own wouldn't be an error). Saving again is always safe.
+//
+// The photo is only changed when values.change_image is true: then it's set
+// to values.image (an uploaded photo's path from uploadPhoto in
+// lib/cachePhoto.js), or removed when that's null.
 //
 // signal (optional, from an AbortController) lets the page stop waiting
 // after SAVE_TIMEOUT_MS (shared with Hide a cache, in lib/hideCache.js).
@@ -154,6 +166,8 @@ export async function saveCacheEdits(supabase, cacheId, values, hints, signal) {
       p_description: values.description,
       p_location_name: values.location_name,
       p_hints: hints,
+      p_change_image: Boolean(values.change_image),
+      p_image: values.change_image ? (values.image ?? null) : null,
     }),
     signal,
   )
