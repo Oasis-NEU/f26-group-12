@@ -25,6 +25,7 @@ Core:
 - Print a slip: the cache's name, its code and one line telling finders what to do (no QR code until the site is deployed)
 - Page not found for unfindable pages
 - My caches page (`/my-caches`): the caches you've hidden, active first, each with its place, "Edit", and "Print slip" (active caches only), which prints the same slip as "Cache hidden!". The code is loaded from `cache_secrets` only when "Print slip" is pressed; the list never selects it. Find counts and ratings are hidden for now (see decisions).
+- Profile page (`/profile`): your own account. Your initials, username, the email you log in with and when you joined, with "Edit username" (in place; same rules as sign-up, and a taken name says so). An account still on the database's stand-in name (`user_` and the start of its id) is asked to choose one. Then your points (with your leaderboard place), caches found and caches hidden, each a row that opens the Leaderboard, the Journal or My caches, and "Log out". Not linked from the header yet (that's the header's own branch).
 - Edit cache (`/caches/:cacheId/edit`), using the same form pieces as Hide a cache (`components/cacheForm/`). The secret code is shown locked, with "Print slip" (the shared slip). "Take down cache" asks first, in the page ("Take it down?"), then sets `is_active = false`; a taken-down cache has "Put it back on the map" (`is_active = true`). Caches are never deleted. With unsaved changes, closing the tab and "Cancel" ask first (header links don't yet; see decisions).
 - Favorites: an ink heart on each cache card, the map's popup and phone card, and a labelled "Favorite" button on the cache page; a "Favorites" map filter. Found caches stay favorites. Stored in `saved_caches`. (A Favorites tab in the Journal comes with the Journal rebuild.)
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist.
@@ -34,7 +35,7 @@ Core:
 - Score and leaderboard: each find earns its cache's difficulty at the moment it's logged, stored on the find (`finds.points`); your points are those added up. The account menu, the Journal, "Find logged!" and the leaderboard all add up the same column, so they agree, and a hider changing the difficulty later doesn't change anyone's points. `/leaderboard` ranks everyone with a find (from the `leaderboard` database function; anyone can see it, logged in or not), highlights your own row, and says where you are ("You're #23 with 9 points.") with a button that jumps to your row.
 
 Next (as of 2026-12-03), in order. Each is its own `feature/` branch:
-1. **Profile page:** your username, points, finds and caches hidden, with Edit username and Log out. Check Figma for a sketch first.
+1. **Profile page:** built on `feature/rebuild-profile-page` (no Figma sketch; it follows the cache page's look). Then a link to it from the account menu and phone menu, on the header's own branch, which should also show a new username straight away.
 2. **Split Hide a cache in two:** "Get your slip" at home (reserves the code, prints the slip), then "Place it" at the spot (pin and save). The cache only goes on the map once it's placed. Needs a database change, and touches the same form as cache photos, so it comes after.
 3. **"Find logged!" points redesign:** ask what isn't working about the points card first, then mock up 2 or 3 versions.
 
@@ -85,6 +86,7 @@ Defined in `frontend/src/App.jsx`. Every route sits inside `Layout` (`frontend/s
 | `/login` | `LoginPage` | the header's "Log in" and every emailed link (confirm, reset) come here; elsewhere, logging in opens the login dialog over the page |
 | `/leaderboard` | `LeaderboardPage` | |
 | `/my-caches` | `MyCachesPage` | |
+| `/profile` | `ProfilePage` | your own account; signed out, the login dialog opens over it |
 | `/welcome` | (redirect) | old landing page address; sends people to `/` |
 | `*` | `NotFoundPage` | any URL not listed above |
 

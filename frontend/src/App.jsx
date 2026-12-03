@@ -13,6 +13,7 @@ import LoginPage from './pages/LoginPage.jsx'
 import MapPage from './pages/MapPage.jsx'
 import MyCachesPage from './pages/MyCachesPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
+import ProfilePage from './pages/ProfilePage.jsx'
 
 // Every page in the app and the URL it lives at.
 // Most routes sit inside <Layout>, which supplies the nav bar.
@@ -38,6 +39,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/my-caches" element={<MyCachesPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           {/* The landing page used to live here; old links still work. */}
           <Route path="/welcome" element={<Navigate to="/" replace />} />
         </Route>
