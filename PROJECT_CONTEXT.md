@@ -355,7 +355,7 @@ Still to do:
 - Messages policies, once messaging is built.
 - Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
 
-Turning on cache photos: `supabase/changes/2026-12-03_cache-photos.sql` is already applied. Run `2026-12-03_cache-photos-no-check.sql` in the SQL Editor (it adds the upload rule), mark it applied at the top, then hide a test cache with a photo, check it shows on the map card and cache page, and change and remove it on Edit cache.
+Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 
 Before Demo Day (Supabase dashboard and hosting):
 - Authentication → Email Templates → Magic Link: include `{{ .Token }}`, so "Email me a code instead" sends a code (otherwise it sends a link).

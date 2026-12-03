@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import checkIcon from '../../assets/figma/check.svg'
 import chevronLeft from '../../assets/figma/chevron-left.svg'
@@ -39,13 +40,18 @@ export function BackLink() {
 // blank box. It's see-through with a dashed edge (dashed means "not reached
 // yet", as on the hint trail), so the contour rings behind it show around the
 // pin, and it says what to do instead of looking at a photo.
+//
+// onFail: the photo couldn't load, so the page can show what it shows for a
+// cache with no photo; failed then shows the empty frame here.
 export function CachePhoto({
   cache,
   className = 'h-[180px] rounded-2xl lg:h-[400px]',
   emptyClassName = 'h-[7.5rem] rounded-2xl lg:h-[15rem]',
+  failed = false,
+  onFail,
 }) {
   // caches.image is a path; this makes the link (and ignores anything else).
-  const src = cachePhotoUrl(cache.image)
+  const src = failed ? null : cachePhotoUrl(cache.image)
   if (!src) {
     return (
       <div
@@ -61,7 +67,32 @@ export function CachePhoto({
       </div>
     )
   }
-  return <img src={src} alt={`Photo of the area around ${cache.title}`} className={`w-full object-cover ${className}`} />
+  return <LoadedPhoto key={src} src={src} alt={`Photo of the area around ${cache.title}`} className={className} onFail={onFail} />
+}
+
+// The photo itself, on the Subtle fill while it arrives. It fades in once
+// it's loaded (200ms, the shared ease-out), like card photos; one the
+// browser already has just shows. Keyed by src, so a new photo starts over.
+function LoadedPhoto({ src, alt, className, onFail }) {
+  // 'loading' | 'fading' | 'shown'
+  const [state, setState] = useState('loading')
+  return (
+    <div className={`w-full overflow-hidden bg-bg-subtle ${className}`}>
+      <img
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth > 0) setState((current) => (current === 'loading' ? 'shown' : current))
+        }}
+        src={src}
+        alt={alt}
+        decoding="async"
+        onLoad={() => setState((current) => (current === 'loading' ? 'fading' : current))}
+        onError={onFail}
+        className={`size-full object-cover ${state === 'loading' ? 'opacity-0' : 'opacity-100'} ${
+          state === 'fading' ? 'motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out' : ''
+        }`}
+      />
+    </div>
+  )
 }
 
 export function CacheTitle({ cache, className = 'text-title lg:text-display' }) {

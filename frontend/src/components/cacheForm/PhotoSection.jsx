@@ -110,11 +110,10 @@ function PhotoSection({ field, busy = false, savedPath = null }) {
     : 'Show the area around the cache, not the hiding spot. The location saved in the photo is removed before it’s uploaded.'
 
   // Quiet buttons (no outline; Subtle fill on hover), after Secondary
-  // "Change photo". 48px on phones, like the rest of the form; 40px on
-  // desktop, beside the 40px "Change photo".
-  const quietButton = `flex h-12 cursor-pointer items-center rounded-lg px-4 text-label text-text-primary hover:bg-bg-subtle active:scale-97 aria-disabled:cursor-wait lg:h-10 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`
-  // On its own line under the photo or the "Add a photo" box, pulled 16px
-  // left so its words line up with the field's edge (its hover fill reaches
+  // "Change photo". 48px, like the form's other buttons.
+  const quietButton = `flex h-12 cursor-pointer items-center rounded-lg px-4 text-label text-text-primary hover:bg-bg-subtle active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`
+  // On its own line, after the help or error (which belong to the photo
+  // above them), pulled 16px left so its words line up with the field's edge (its hover fill reaches
   // past it, as quiet buttons' fills do).
   const putBackButton = canPutBack && (
     <button type="button" onClick={putBack} aria-disabled={busy || undefined} className={`-ml-4 w-fit ${quietButton}`}>
@@ -150,7 +149,7 @@ function PhotoSection({ field, busy = false, savedPath = null }) {
                 onClick={openPicker}
                 aria-disabled={busy || preparing || undefined}
                 aria-describedby={error || help ? messageId : undefined}
-                className="aria-disabled:cursor-wait lg:h-10 lg:px-4"
+                className="aria-disabled:cursor-wait"
               >
                 {preparing ? 'Getting the photo ready…' : 'Change photo'}
               </Button>
@@ -158,7 +157,6 @@ function PhotoSection({ field, busy = false, savedPath = null }) {
                 Remove photo
               </button>
             </div>
-            {putBackButton}
           </div>
         ) : (
           <>
@@ -173,10 +171,10 @@ function PhotoSection({ field, busy = false, savedPath = null }) {
               <ImagePlus aria-hidden="true" size={18} strokeWidth={2.25} />
               {preparing ? 'Getting the photo ready…' : 'Add a photo'}
             </button>
-            {putBackButton}
           </>
         )}
         <FieldMessage id={messageId} error={error} help={help} />
+        {putBackButton}
         <p className="sr-only" aria-live="polite">
           {preparing ? 'Getting the photo ready.' : announcement}
         </p>

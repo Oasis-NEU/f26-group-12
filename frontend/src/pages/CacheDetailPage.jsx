@@ -77,7 +77,9 @@ function CacheDetails({ cacheId, detail }) {
   // still be hunted. If the map can't load (offline, say), fall back to the
   // empty photo frame.
   const [mapFailed, setMapFailed] = useState(false)
-  const hasPhoto = Boolean(cachePhotoUrl(cache.image))
+  // A photo that can't load (deleted, or the storage down) counts as none.
+  const [photoFailed, setPhotoFailed] = useState(false)
+  const hasPhoto = Boolean(cachePhotoUrl(cache.image)) && !photoFailed
   const showMap = !hasPhoto && cache.is_active && !mapFailed && Boolean(cacheCoordinates(cache))
   const action = <FindAction cacheId={cacheId} find={find} isHider={detail.isHider} checking={detail.findChecking} />
   // With no hints (or if they failed to load) there's no trail to end at the
@@ -106,7 +108,7 @@ function CacheDetails({ cacheId, detail }) {
                 {showMap ? (
                   <CacheMiniMap cache={cache} found={found} onFail={() => setMapFailed(true)} />
                 ) : (
-                  <CachePhoto cache={cache} />
+                  <CachePhoto cache={cache} failed={photoFailed} onFail={() => setPhotoFailed(true)} />
                 )}
                 {/* The corner pin, only on the empty frame. On a photo it could be
                     read as "the cache is hidden here in the picture", so photos get

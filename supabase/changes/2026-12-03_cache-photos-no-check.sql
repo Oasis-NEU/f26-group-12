@@ -6,11 +6,7 @@
 -- Runs after 2026-12-03_cache-photos.sql (already applied), which made the
 -- bucket, the rules on caches.image and the photo_checks table.
 --
--- NOT APPLIED YET. Run ONCE, right after the feature/cache-photos pull
--- request is merged: Supabase dashboard -> SQL Editor -> New query -> paste
--- this whole file -> Run. It runs as one transaction, so if anything fails,
--- nothing changes. When it's done, change the line above to "ALREADY
--- APPLIED to the live database on <date>. Don't run it again."
+-- ALREADY APPLIED to the live database on 2026-12-03. Don't run it again.
 --
 -- What this does, in plain language:
 --
