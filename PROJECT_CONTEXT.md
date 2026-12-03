@@ -24,7 +24,7 @@ Core:
 - Success screen where person hiding the cache has to see code so they can put it on the slip.
 - Print a slip: the cache's name, its code and one line telling finders what to do (no QR code until the site is deployed)
 - Page not found for unfindable pages
-- My caches page (`/my-caches`): the caches you've hidden, active first, each with its place, "Edit", and "Print slip" (active caches only), which prints the same slip as "Cache hidden!". The code is loaded from `cache_secrets` only when "Print slip" is pressed; the list never selects it. Find counts and ratings are hidden for now (see decisions).
+- My caches page (`/my-caches`): the caches you've hidden in two groups, "On the map" and "Taken down", each cache with its place, the day it was hidden, how many people found it and its average rating. On the map: "Edit" and "Print slip", which prints the same slip as "Cache hidden!" (the code is loaded from `cache_secrets` only when it's pressed; the list never selects it). Taken down: "Edit" (where it goes back on the map) and "Remove from list", which clears it off the page with an "Undo" (it sets `caches.archived`; nothing is deleted). Removed caches sit behind "Show removed caches", each with "Put back in list".
 - Profile page (`/profile`): your own account. Your initials, username, the email you log in with and when you joined, with "Edit username" (in place; same rules as sign-up, and a taken name says so). An account still on the database's stand-in name (`user_` and the start of its id) is asked to choose one. Then your points (with your leaderboard place), caches found and caches hidden, each a row that opens the Leaderboard, the Journal or My caches; your last find (the cache's name links to it); with no finds yet, "Find a cache" to the map; and "Log out". It opens from "Profile" in the account menu and the phone menu, and a new username shows in the header straight away.
 - Edit cache (`/caches/:cacheId/edit`), using the same form pieces as Hide a cache (`components/cacheForm/`). The secret code is shown locked, with "Print slip" (the shared slip). "Take down cache" asks first, in the page ("Take it down?"), then sets `is_active = false`; a taken-down cache has "Put it back on the map" (`is_active = true`). Caches are never deleted. With unsaved changes, closing the tab and "Cancel" ask first (header links don't yet; see decisions).
 - Favorites: an ink heart on each cache card, the map's popup and phone card, and a labelled "Favorite" button on the cache page; a "Favorites" map filter. Found caches stay favorites. Stored in `saved_caches`. (A Favorites tab in the Journal comes with the Journal rebuild.)
@@ -117,6 +117,7 @@ A profile is created automatically on signup by the `on_auth_user_created` trigg
 | difficulty | int2 | required, default 1, check 1–5 |
 | image | text | optional. A photo's path in the `cache-photos` bucket, `<user id>/<photo id>.jpg` (its small copy is `<photo id>-thumb.jpg` beside it), or a photo that ships with the site (`/assets/krentzman-quad.jpeg`). Never a link: a CHECK allows only those two shapes, and a trigger (`caches_image_check`) only allows a new photo that's in the hider's own folder and really in the bucket. `frontend/src/lib/cachePhoto.js` turns it into a link (`cachePhotoUrl`). |
 | is_active | bool | default true; set false instead of deleting |
+| archived | bool | default false. True = its hider removed it from their My caches list. Only for taken-down caches: a trigger (`caches_keep_active_listed`) sets it back to false whenever `is_active` is true, so putting a cache back on the map also puts it back in the list. Nothing else reads it. Added by `supabase/changes/2026-12-03_my-caches-remove-from-list.sql`. |
 | created_by | uuid | FK → `profiles.id`, nullable, default `auth.uid()`, on delete **set null** |
 
 New caches are created only through the `create_cache` database function (see "Database functions" below), never with a direct insert. The length and coordinate limits are database CHECKs added `NOT VALID` (2026-12-02): every new or changed row must follow them; rows saved before then weren't checked.
@@ -280,6 +281,14 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 - **Taking a cache down asks first, in the page,** not with a browser
   pop-up, and can be undone: "Put it back on the map" sets `is_active`
   back to true (owners can already update `is_active`; no database change).
+- **"Remove from list" on My caches hides, never deletes** (2026-12-03).
+  Old taken-down caches piled up on My caches, but caches are never
+  deleted (their finds stay in journals and points), so removing one only
+  sets `caches.archived`, which only My caches reads. It's for taken-down
+  caches only (the database keeps any cache on the map listed), has an
+  "Undo" in its place, and "Show removed caches" brings any of them back.
+  The Profile page still counts removed caches among the caches you've
+  hidden.
 - **Maps are MapLibre + OpenFreeMap, not Google Maps** (2026-12-02, team
   sign-off). Google needed an API key tied to a billing card; MapLibre is
   free and open source, and OpenFreeMap serves the map data (from
@@ -358,6 +367,8 @@ Still to do:
 - Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
 
 Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is applied (2026-12-03). The live database had lost SELECT and UPDATE on `profiles` (not from any change file), so the Profile page couldn't load and the account menu showed no name; it restores them, with UPDATE on `username` only.
+
+My caches: `supabase/changes/2026-12-03_my-caches-remove-from-list.sql` is **not applied yet**. Run it before merging the My caches redesign: the page asks for the new `archived` column, and says "Your caches couldn't load" until it exists.
 
 Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 

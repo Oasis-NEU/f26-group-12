@@ -1,31 +1,36 @@
-import { Check } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import Button from '../components/Button.jsx'
 import CacheSlip from '../components/CacheSlip.jsx'
 import FieldMessage from '../components/cacheForm/FieldMessage.jsx'
-import { RISE_IN } from '../components/cacheForm/formStyles.js'
+import { FADE_IN, RISE_IN } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
-import StatusTag from '../components/StatusTag.jsx'
 import { useMyCaches } from '../lib/useMyCaches.js'
-import { describeCacheStats } from './myCachesData.js'
+import { cacheFigures, describeCachePlace, groupMyCaches } from './myCachesData.js'
 
-// My caches: /my-caches. From the Figma section "My caches · /my-caches".
+// My caches: /my-caches. Started from the Figma section "My caches ·
+// /my-caches", redesigned 2026-12-03 (see DESIGN.md).
 //
-// The caches you've hidden, active ones first, as plain white rows for
-// managing them (no photos: it's a list to work through, not to browse).
-// Each row has the cache's name with whether it's Active or Taken down
-// right after it, a line with its place, then its actions: "Edit", and
-// "Print slip" for an active cache, which prints the same slip as "Cache
-// hidden!" (CacheSlip). The secret code is loaded only when "Print slip" is
-// pressed, from cache_secrets (only the hider can read it); the list itself
-// never selects it. "Hide a new cache" sits at the top.
-//
-// Under each name: its place, how many people found it and its average
-// rating ("Back Bay Fens · 3 finds · Rated 4.2 on average"), from the
-// my_cache_stats database function (see myCachesData.js).
+// The caches you've hidden, grouped by where they stand instead of a pill
+// on every row:
+//   On the map   each with "Edit" and "Print slip" (the same slip as "Cache
+//                hidden!": CacheSlip). The secret code is loaded only when
+//                "Print slip" is pressed, from cache_secrets (only the
+//                hider can read it); the list itself never selects it.
+//   Taken down   each with "Edit" (where it's put back on the map) and
+//                "Remove from list", which clears it off this page. Nothing
+//                is deleted: the cache, its finds and their points all
+//                stay (caches.archived, see myCachesData.js). In its place
+//                a line says it's removed, with "Undo".
+//   Removed      behind a quiet "Show removed caches (2)", each with "Put
+//                back in list".
+// Each group is one white card with its caches as rows split by lines (a
+// list to work through, so no photos). Every row shows the cache's place
+// and the day it was hidden, then two figures: how many people found it
+// and its average rating (my_cache_stats, see myCachesData.js).
 //
 // After "Save changes" on Edit cache, people land back here with a line
 // saying it saved; after taking a cache down or putting it back there and
@@ -33,27 +38,38 @@ import { describeCacheStats } from './myCachesData.js'
 // the login dialog over the page, and the list appears once they've logged
 // in. The data comes from useMyCaches (src/lib).
 //
-// Phones (the base styles): each row stacks, with its buttons sharing a
-// full-width line underneath in two equal halves. "Hide a new cache" drops
-// under the heading when the line is too narrow for both. Desktop (lg:): a
-// centred 768px column, and each row lays out across: name and details on
-// the left, buttons on the right.
+// Phones (the base styles): each row stacks: name, place, the figures in
+// one line, then its buttons sharing a full-width line in two equal halves.
+// Desktop (lg:): a centred 768px column, and each row lays out across:
+// name and place, the figures as two columns, then fixed-width buttons, so
+// the figures line up from row to row.
 
 const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-more:border-border-input'
+const DIVIDED = 'divide-y divide-border-subtle contrast-more:divide-border-input'
+// One row of a group's card.
+const ROW = 'flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-6 lg:px-5'
+
+// A quiet button: no outline, Subtle fill on hover (The Links Go Places
+// rule: an action is a button, and the quiet ones step back from Edit).
+const QUIET_BUTTON = `inline-flex h-12 cursor-pointer items-center justify-center rounded-lg px-4 text-label text-text-primary hover:bg-bg-subtle active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`
 
 // Motion (DESIGN.md): only for changes, on the shared ease-out, under
 // 300ms. starting: is the style each one animates from (CSS
 // @starting-style), which runs when the element is put on the page.
-//   ARRIVE  the list loads a moment after the page, so when it (or the
-//           empty card, or the error) arrives it fades in once, all
-//           together (200ms), replacing the loading notice, like the
-//           Leaderboard. No rise and no row-by-row stagger: it's a list to
-//           work through. Opacity only, so reduced motion keeps it.
-//   RISE_IN "Saved your changes…" (and "Took … down.") is the result of a
-//           press on Edit cache, so it fades in and rises 4px (200ms); with
-//           reduced motion it only fades.
-// The print error line fades in by itself (FieldMessage), and "Print slip"
-// presses like every Button.
+//   ARRIVE   the list loads a moment after the page, so when it (or the
+//            empty card, or the error) arrives it fades in once, all
+//            together (200ms), replacing the loading notice. No rise and
+//            no row-by-row stagger: it's a list to work through. Opacity
+//            only, so reduced motion keeps it.
+//   RISE_IN  "Saved your changes…" (and "Took … down.") is the result of a
+//            press on Edit cache, so it fades in and rises 4px (200ms); the
+//            removed caches do the same when they're shown. With reduced
+//            motion they only fade.
+//   FADE_IN  a row swapping for its "Removed …" line, and back on Undo, and
+//            the "back in your list" line: a quick 150ms fade, so the swap
+//            reads as a change and not a flash.
+// The chevron on "Show removed caches" turns 180° (150ms). Error lines fade
+// in by themselves (FieldMessage), and buttons press like every Button.
 const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
 // The line at the top after coming back from Edit cache, by what was done
@@ -64,66 +80,228 @@ const NOTICE_WORDS = {
   up: (title) => `Put “${title}” back on the map.`,
 }
 
-// One cache. Taken-down caches have no slip to print (nobody can log them),
-// so they only get "Edit", which is also where they're put back on the map.
-//
-// slip: this row's "Print slip" state: 'idle' | 'loading' | 'error'.
-function MyCacheRow({ cache, slip, onPrint }) {
-  const active = cache.is_active
-  const errorId = `print-error-${cache.id}`
-  const details = describeCacheStats(cache)
-  return (
-    <li className={`${CARD} flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-6`}>
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* The status pill sits right after the name, and drops under it
-            when the name is long. */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h2 className={`min-w-0 wrap-break-word text-body-strong ${active ? 'text-text-primary' : 'text-text-secondary'}`}>
-            {cache.title}
-          </h2>
-          <StatusTag active={active} />
-        </div>
-        {details && <p className="mt-1 text-small text-text-secondary">{details}</p>}
-        {/* Always on the page (empty until it fails), so screen readers
-            read the problem out the moment it appears. */}
-        <div role="alert">
-          {slip === 'error' && (
-            <div className="pt-2">
-              <FieldMessage
-                id={errorId}
-                error="Couldn’t get the code to print. Check your connection and try again."
-              />
-            </div>
-          )}
-        </div>
-      </div>
+// What a failed list change says, by which button it was.
+const LIST_ERRORS = {
+  remove: 'Couldn’t remove it from your list. Check your connection and try again.',
+  undo: 'Couldn’t put it back. Check your connection and try again.',
+  putBack: 'Couldn’t put it back in your list. Check your connection and try again.',
+}
 
-      {/* Phones: two equal halves (one full-width "Edit" when taken down),
-          so "Getting the code…" can't push "Edit" around. Desktop: fixed
-          widths at the right of the row, for the same reason. */}
-      <div className={`grid gap-2 lg:flex lg:shrink-0 ${active ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        {/* The cache's name follows each button's word for screen readers,
-            so a list of "Edit" buttons still says which is which. */}
-        <Button to={`/caches/${cache.id}/edit`} variant="secondary" className="lg:w-24">
-          Edit<span className="sr-only"> {cache.title}</span>
-        </Button>
-        {active && (
-          // While the code loads it says so and ignores more presses
-          // (aria-disabled, so it stays focusable and readable). On a narrow
-          // phone its words wrap onto two lines inside the 48px button.
-          <Button
-            variant="secondary"
-            onClick={() => onPrint(cache)}
-            aria-disabled={slip === 'loading' || undefined}
-            aria-describedby={slip === 'error' ? errorId : undefined}
-            className="min-w-0 aria-disabled:cursor-wait max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-44"
-          >
-            {slip === 'loading' ? 'Getting the code…' : 'Print slip'}
-            <span className="sr-only"> for {cache.title}</span>
-          </Button>
-        )}
+// Ids the page moves focus to after a list change.
+const removeButtonId = (id) => `remove-${id}`
+const undoButtonId = (id) => `undo-${id}`
+const restoredLineId = (id) => `restored-${id}`
+
+// The error line under a row's details. Always on the page (empty until it
+// fails), so screen readers read the problem out the moment it appears.
+function RowError({ id, error }) {
+  return (
+    <div role="alert">
+      {error && (
+        <div className="pt-2">
+          <FieldMessage id={id} error={error} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// A cache's name and the line under it (its place and the day it was
+// hidden). Taken-down names are in Text Secondary.
+function CacheName({ cache, children }) {
+  const place = describeCachePlace(cache)
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <h3 className={`wrap-break-word text-body-strong ${cache.is_active ? 'text-text-primary' : 'text-text-secondary'}`}>
+        {cache.title}
+      </h3>
+      {place && <p className="mt-0.5 text-small text-text-secondary">{place}</p>}
+      {children}
+    </div>
+  )
+}
+
+// How many people found it and its average rating. Phones: one line ("3
+// finds   4.3 rating"). Desktop: two 64px columns, the number above its
+// word, so they line up down the card. Nothing when the totals didn't load.
+function CacheFigures({ cache }) {
+  const figures = cacheFigures(cache)
+  if (!figures) return null
+  const { finds, rating } = figures
+  return (
+    <dl className="flex gap-x-4 lg:shrink-0">
+      <div className="flex items-baseline gap-1 lg:w-16 lg:flex-col lg:gap-0">
+        <dt className="text-small text-text-secondary">{finds.label}</dt>
+        <dd className="order-first text-body-strong tabular-nums text-text-primary lg:text-heading">{finds.value}</dd>
       </div>
+      <div className="flex items-baseline gap-1 lg:w-16 lg:flex-col lg:gap-0">
+        <dt className="text-small text-text-secondary">
+          {rating.value ? 'rating' : <><span className="lg:hidden">No ratings yet</span><span className="max-lg:hidden">rating</span></>}
+        </dt>
+        {/* With no ratings, phones say so in words alone (no empty number
+            to throw the line's baseline off). */}
+        <dd className={`order-first text-body-strong tabular-nums text-text-primary lg:text-heading ${rating.value ? '' : 'max-lg:hidden'}`}>
+          {rating.value ?? (
+            // Desktop keeps the column's shape with a dash; screen readers
+            // hear "rating: none yet".
+            <>
+              <span aria-hidden="true" className="text-text-secondary">–</span>
+              <span className="sr-only">none yet</span>
+            </>
+          )}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+// The buttons at the end of a row. Phones: two equal halves of a
+// full-width line, so "Getting the code…" can't push "Edit" around.
+// Desktop: fixed widths, for the same reason and so rows line up.
+function RowActions({ children }) {
+  return <div className="grid grid-cols-2 gap-2 lg:flex lg:shrink-0">{children}</div>
+}
+
+// "Edit", with the cache's name after the word for screen readers, so a
+// list of "Edit" buttons still says which is which.
+function EditButton({ cache }) {
+  return (
+    <Button to={`/caches/${cache.id}/edit`} variant="secondary" className="lg:w-24">
+      Edit<span className="sr-only"> {cache.title}</span>
+    </Button>
+  )
+}
+
+// A cache on the map. slip: this row's "Print slip" state: 'idle' |
+// 'loading' | 'error'.
+function ActiveRow({ cache, slip, onPrint }) {
+  const errorId = `print-error-${cache.id}`
+  return (
+    <li className={ROW}>
+      <CacheName cache={cache}>
+        <RowError id={errorId} error={slip === 'error' ? 'Couldn’t get the code to print. Check your connection and try again.' : null} />
+      </CacheName>
+      <CacheFigures cache={cache} />
+      <RowActions>
+        <EditButton cache={cache} />
+        {/* While the code loads it says so and ignores more presses
+            (aria-disabled, so it stays focusable and readable). On a narrow
+            phone its words wrap onto two lines inside the 48px button. */}
+        <Button
+          variant="secondary"
+          onClick={() => onPrint(cache)}
+          aria-disabled={slip === 'loading' || undefined}
+          aria-describedby={slip === 'error' ? errorId : undefined}
+          className="min-w-0 aria-disabled:cursor-wait max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40"
+        >
+          {slip === 'loading' ? 'Getting the code…' : 'Print slip'}
+          <span className="sr-only"> for {cache.title}</span>
+        </Button>
+      </RowActions>
     </li>
+  )
+}
+
+// A taken-down cache still on the list. change: this cache's list change
+// in progress or failed ({ action, status }), or undefined.
+function DownRow({ cache, change, onRemove }) {
+  const errorId = `list-error-${cache.id}`
+  const saving = change?.status === 'saving'
+  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  return (
+    <li className={`${ROW} ${FADE_IN}`}>
+      <CacheName cache={cache}>
+        <RowError id={errorId} error={error} />
+      </CacheName>
+      <CacheFigures cache={cache} />
+      <RowActions>
+        <EditButton cache={cache} />
+        <button
+          id={removeButtonId(cache.id)}
+          type="button"
+          onClick={() => !saving && onRemove(cache)}
+          aria-disabled={saving || undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`${QUIET_BUTTON} min-w-0 max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40`}
+        >
+          {saving ? 'Removing…' : 'Remove from list'}
+          <span className="sr-only"> {cache.title}</span>
+        </button>
+      </RowActions>
+    </li>
+  )
+}
+
+// Where a cache was, just after "Remove from list", so it doesn't vanish
+// without a word: it says so, with "Undo" (focus moves there).
+function RemovedLine({ cache, change, onUndo }) {
+  const errorId = `list-error-${cache.id}`
+  const saving = change?.status === 'saving'
+  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  return (
+    <li className={`flex flex-col px-4 py-2 lg:px-5 ${FADE_IN}`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <p className="min-w-0 wrap-break-word py-2.5 text-small text-text-secondary">
+          Removed “{cache.title}” from your list.
+        </p>
+        <button
+          id={undoButtonId(cache.id)}
+          type="button"
+          onClick={() => !saving && onUndo(cache)}
+          aria-disabled={saving || undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`${QUIET_BUTTON} -mr-2 h-11 px-3`}
+        >
+          {saving ? 'Undoing…' : 'Undo'}
+          <span className="sr-only"> removing {cache.title}</span>
+        </button>
+      </div>
+      <RowError id={errorId} error={error} />
+    </li>
+  )
+}
+
+// A removed cache, under "Show removed caches". Once it's put back it says
+// so in its place (focus moves to that line), and it's in Taken down again.
+function RemovedRow({ cache, change, restored, onPutBack }) {
+  const errorId = `list-error-${cache.id}`
+  const saving = change?.status === 'saving'
+  const error = change?.status === 'error' ? LIST_ERRORS[change.action] : null
+  if (restored) {
+    return (
+      <li className={`px-4 py-4 lg:px-5 ${FADE_IN}`}>
+        <p id={restoredLineId(cache.id)} tabIndex={-1} className="flex items-start gap-2 text-small text-text-primary outline-none">
+          <Check aria-hidden="true" size={18} strokeWidth={2.5} className="mt-px shrink-0" />
+          <span className="min-w-0 wrap-break-word">“{cache.title}” is back in your list, under Taken down.</span>
+        </p>
+      </li>
+    )
+  }
+  return (
+    <li className={ROW}>
+      <CacheName cache={cache}>
+        <RowError id={errorId} error={error} />
+      </CacheName>
+      <Button
+        variant="secondary"
+        onClick={() => !saving && onPutBack(cache)}
+        aria-disabled={saving || undefined}
+        aria-describedby={error ? errorId : undefined}
+        className="aria-disabled:cursor-wait lg:w-40 lg:shrink-0"
+      >
+        {saving ? 'Putting it back…' : 'Put back in list'}
+        <span className="sr-only"> {cache.title}</span>
+      </Button>
+    </li>
+  )
+}
+
+// A group's heading, with how many caches are in it after the words.
+function GroupHeading({ id, title, count }) {
+  return (
+    <h2 id={id} className="text-heading text-text-primary">
+      {title} <span className="font-normal tabular-nums text-text-secondary">{count}</span>
+    </h2>
   )
 }
 
@@ -154,6 +332,102 @@ function EmptyList() {
   )
 }
 
+// The three groups. Kept apart from the page so the page reads as states.
+function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored, onRemove, onUndo, onPutBack }) {
+  const [showRemoved, setShowRemoved] = useState(false)
+  const { active, removed } = groupMyCaches(caches)
+  // Caches removed during this visit keep their place in Taken down (as the
+  // "Removed …" line), and ones put back keep theirs under the removed
+  // ones (as "back in your list"), so nothing jumps.
+  const down = caches.filter((cache) => !cache.is_active && (!cache.archived || justRemoved.has(cache.id)))
+  const removedShown = caches.filter((cache) => !cache.is_active && (cache.archived || restored.has(cache.id)))
+  const downCount = down.filter((cache) => !cache.archived).length
+
+  return (
+    <div className="flex flex-col gap-8 lg:gap-10">
+      <section aria-labelledby="on-the-map" className="flex flex-col gap-3">
+        <GroupHeading id="on-the-map" title="On the map" count={active.length} />
+        {active.length > 0 ? (
+          <ul className={`${CARD} ${DIVIDED}`}>
+            {active.map((cache) => (
+              <ActiveRow
+                key={cache.id}
+                cache={cache}
+                slip={printing.cacheId === cache.id ? printing.status : 'idle'}
+                onPrint={onPrint}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className={`${CARD} p-4 text-body text-text-secondary lg:px-5`}>
+            None of your caches are on the map right now. Edit a taken-down one to put it back, or hide a new one.
+          </p>
+        )}
+      </section>
+
+      {down.length > 0 && (
+        <section aria-labelledby="taken-down" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <GroupHeading id="taken-down" title="Taken down" count={downCount} />
+            <p className="text-small text-text-secondary">
+              Finders can’t see these. Edit one to put it back on the map, or remove it from this list. Its finds stay in
+              everyone’s journals.
+            </p>
+          </div>
+          <ul className={`${CARD} ${DIVIDED}`}>
+            {down.map((cache) =>
+              cache.archived ? (
+                <RemovedLine key={cache.id} cache={cache} change={changes[cache.id]} onUndo={onUndo} />
+              ) : (
+                <DownRow key={cache.id} cache={cache} change={changes[cache.id]} onRemove={onRemove} />
+              ),
+            )}
+          </ul>
+        </section>
+      )}
+
+      {removedShown.length > 0 && (
+        <section aria-label="Removed caches" className="flex flex-col items-start gap-3">
+          <button
+            type="button"
+            onClick={() => setShowRemoved((open) => !open)}
+            aria-expanded={showRemoved}
+            aria-controls="removed-caches"
+            className={`${QUIET_BUTTON} -ml-4 gap-1.5`}
+          >
+            {showRemoved ? 'Hide removed caches' : 'Show removed caches'}{' '}
+            <span className="font-normal tabular-nums text-text-secondary">({removed.length})</span>
+            <ChevronDown
+              aria-hidden="true"
+              size={18}
+              strokeWidth={2.25}
+              className={`motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out ${showRemoved ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {showRemoved && (
+            <div id="removed-caches" className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
+              <p className="text-small text-text-secondary">
+                Taken down and off your list. Put one back to edit it again.
+              </p>
+              <ul className={`${CARD} ${DIVIDED}`}>
+                {removedShown.map((cache) => (
+                  <RemovedRow
+                    key={cache.id}
+                    cache={cache}
+                    change={changes[cache.id]}
+                    restored={restored.has(cache.id) && !cache.archived}
+                    onPutBack={onPutBack}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
 function MyCachesPage() {
   const mine = useMyCaches()
   const location = useLocation()
@@ -166,6 +440,15 @@ function MyCachesPage() {
   // Counts "Print slip" presses, so only the latest one prints: pressing
   // another cache's button while a code loads switches to that cache.
   const printRequest = useRef(0)
+  // "Remove from list", "Undo" and "Put back in list": per cache id, the
+  // change in progress or the one that failed ({ action, status }).
+  const [changes, setChanges] = useState({})
+  // Caches removed and put back during this visit (see CacheGroups).
+  const [justRemoved, setJustRemoved] = useState(() => new Set())
+  const [restored, setRestored] = useState(() => new Set())
+  // Where focus goes once a list change has drawn ({ id }, a new object each
+  // time so the same place can take focus twice).
+  const [focusTarget, setFocusTarget] = useState(null)
   // What was just done on Edit cache ({ kind, title }), passed along with
   // the page change. Kept here, then cleared from the history entry, so a
   // reload or coming Back doesn't show it again.
@@ -190,6 +473,10 @@ function MyCachesPage() {
     if (slip) window.print()
   }, [slip])
 
+  useEffect(() => {
+    if (focusTarget) document.getElementById(focusTarget.id)?.focus()
+  }, [focusTarget])
+
   async function printSlip(cache) {
     // The same cache again while its code loads: already on it.
     if (printing.status === 'loading' && printing.cacheId === cache.id) return
@@ -205,6 +492,23 @@ function MyCachesPage() {
       if (request !== printRequest.current) return
       setPrinting({ cacheId: cache.id, status: 'error' })
     }
+  }
+
+  // Saves one list change, then updates the page and moves focus.
+  async function changeList(cache, action) {
+    const archived = action === 'remove'
+    setChanges((current) => ({ ...current, [cache.id]: { action, status: 'saving' } }))
+    try {
+      await mine.setArchived(cache.id, archived)
+    } catch {
+      setChanges((current) => ({ ...current, [cache.id]: { action, status: 'error' } }))
+      return
+    }
+    setChanges(({ [cache.id]: _done, ...rest }) => rest)
+    setJustRemoved((current) => toggled(current, cache.id, archived))
+    setRestored((current) => toggled(current, cache.id, action === 'putBack'))
+    const id = { remove: undoButtonId, undo: removeButtonId, putBack: restoredLineId }[action](cache.id)
+    setFocusTarget({ id })
   }
 
   const noticeText = notice ? NOTICE_WORDS[notice.kind]?.(notice.title) : null
@@ -240,16 +544,17 @@ function MyCachesPage() {
     content = <EmptyList />
   } else {
     content = (
-      <ul className="flex flex-col gap-3">
-        {mine.caches.map((cache) => (
-          <MyCacheRow
-            key={cache.id}
-            cache={cache}
-            slip={printing.cacheId === cache.id ? printing.status : 'idle'}
-            onPrint={printSlip}
-          />
-        ))}
-      </ul>
+      <CacheGroups
+        caches={mine.caches}
+        printing={printing}
+        onPrint={printSlip}
+        changes={changes}
+        justRemoved={justRemoved}
+        restored={restored}
+        onRemove={(cache) => changeList(cache, 'remove')}
+        onUndo={(cache) => changeList(cache, 'undo')}
+        onPutBack={(cache) => changeList(cache, 'putBack')}
+      />
     )
   }
 
@@ -268,7 +573,7 @@ function MyCachesPage() {
         {/* The page's own <main> (Layout leaves it out here), with the header outside it.
             tabIndex={-1} lets the skip link move focus here. */}
         <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
-          <div className="flex w-full flex-col gap-4 p-4 lg:mx-auto lg:max-w-3xl lg:px-0 lg:pb-12 lg:pt-10">
+          <div className="flex w-full flex-col gap-4 p-4 pb-12 lg:mx-auto lg:max-w-3xl lg:px-0 lg:pt-10">
             {/* min-h-12 keeps the row the same height whether or not the
                 button is there. On a narrow phone the button wraps under
                 the heading, so "My caches" stays on one line. */}
@@ -285,12 +590,12 @@ function MyCachesPage() {
             <p className="text-small text-text-secondary lg:text-body">
               Caches you’ve hidden. Edit them, print a new slip, or take them down.
             </p>
-            <div>
+            <div className="pt-2 lg:pt-4">
               {/* The live region is always here (empty, taking no room)
                   and the line is put inside it, so it's read out. */}
               <div role="status">
                 {noticeText && (
-                  <p className={`${CARD} mb-4 flex items-start gap-2 px-4 py-3 text-body text-text-primary ${RISE_IN}`}>
+                  <p className={`${CARD} mb-6 flex items-start gap-2 px-4 py-3 text-body text-text-primary ${RISE_IN}`}>
                     {/* Ink, not green: green only ever means "found". */}
                     <Check aria-hidden="true" size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" />
                     <span className="min-w-0 wrap-break-word">{noticeText}</span>
@@ -307,6 +612,14 @@ function MyCachesPage() {
       {slip && <CacheSlip key={slip.id} cache={slip} />}
     </>
   )
+}
+
+// A copy of set with id added (when on) or taken out.
+function toggled(set, id, on) {
+  const next = new Set(set)
+  if (on) next.add(id)
+  else next.delete(id)
+  return next
 }
 
 export default MyCachesPage
