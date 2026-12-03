@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { getInitials } from '../components/accountData.js'
 import Button from '../components/Button.jsx'
+import { RISE_IN } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
@@ -36,10 +37,17 @@ import { useProfile } from '../lib/useProfile.js'
 
 const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-more:border-border-input'
 
-// Motion (DESIGN.md): the profile loads a moment after the page, so when it
-// (or the error) arrives it fades in once, all together (200ms), replacing
-// the loading notice, like My caches and the Leaderboard. Opacity only, so
-// reduced motion keeps it.
+// Motion (DESIGN.md): only what someone did moves, on the shared ease-out.
+//   ARRIVE  the profile loads a moment after the page, so when it (or the
+//           error) arrives it fades in once, all together (200ms),
+//           replacing the loading notice, like My caches and the
+//           Leaderboard. Opacity only, so reduced motion keeps it.
+//   RISE_IN the username form (after "Edit username") and "Username saved."
+//           fade in and rise 4px (200ms); with reduced motion they only
+//           fade. Closing the form is instant, like the menus.
+// Rows take the page colour on hover and the Subtle fill while pressed
+// (rather than shrinking, which would pull a full-width row off the
+// card's edges); buttons press like every Button.
 const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
 // Quiet button: no outline, Subtle fill on hover (150ms), 48px.
@@ -116,7 +124,7 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
         }
       }}
       noValidate
-      className="flex w-full flex-col gap-4 lg:max-w-[28rem]"
+      className={`flex w-full flex-col gap-4 lg:max-w-[28rem] ${RISE_IN}`}
     >
       <TextField
         ref={inputRef}
@@ -152,7 +160,7 @@ function StatRow({ to, value, label, detail, destination }) {
     <li>
       <Link
         to={to}
-        className={`group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6 ${FOCUS_RING} focus-visible:rounded-2xl`}
+        className={`group flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-bg-page active:bg-bg-subtle motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:px-6 ${FOCUS_RING} focus-visible:rounded-2xl`}
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex flex-wrap items-baseline gap-x-2">
@@ -161,7 +169,7 @@ function StatRow({ to, value, label, detail, destination }) {
           </span>
           {detail && <span className="text-small text-text-secondary">{detail}</span>}
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-label text-text-secondary group-hover:text-text-primary">
+        <span className="flex shrink-0 items-center gap-1 text-label text-text-secondary group-hover:text-text-primary motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out">
           {destination}
           <ChevronRight aria-hidden="true" size={18} strokeWidth={2.25} />
         </span>
@@ -289,7 +297,7 @@ function ProfilePage() {
               over the column's gap while empty, so it takes no room. */}
           <div role="status" className={saved && !editing ? '' : '-mt-4'}>
             {saved && !editing && (
-              <p className="flex items-center gap-2 text-small text-text-primary">
+              <p className={`flex items-center gap-2 text-small text-text-primary ${RISE_IN}`}>
                 {/* Ink, not green: green only ever means "found". */}
                 <Check aria-hidden="true" size={18} strokeWidth={2.5} className="shrink-0" />
                 Username saved.
