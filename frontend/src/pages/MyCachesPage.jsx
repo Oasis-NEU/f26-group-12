@@ -86,7 +86,7 @@ const NOTICE_WORDS = {
 // map in another tab, which keeps it listed, so a reload shows the truth).
 const LIST_ERRORS = {
   remove: 'Couldn’t remove it from your list.',
-  undo: 'Couldn’t put it back.',
+  undo: 'Couldn’t undo that.',
   putBack: 'Couldn’t put it back in your list.',
 }
 const LIST_ERROR_FIX = {
@@ -155,17 +155,19 @@ function CacheFigures({ cache }) {
 }
 
 // The buttons at the end of a row. Phones: two equal halves of a
-// full-width line, so "Getting the code…" can't push "Edit" around.
-// Desktop: fixed widths, for the same reason and so rows line up.
+// full-width line, so "Getting the code…" can't push "Edit" around. From
+// 640px (sm:, where halves would stretch past 300px): the desktop's fixed
+// widths, for the same reason and so rows line up, at the left until lg:
+// moves them to the end of the row.
 function RowActions({ children }) {
-  return <div className="grid grid-cols-2 gap-2 lg:flex lg:shrink-0">{children}</div>
+  return <div className="grid grid-cols-2 gap-2 sm:flex lg:shrink-0">{children}</div>
 }
 
 // "Edit", with the cache's name after the word for screen readers, so a
 // list of "Edit" buttons still says which is which.
 function EditButton({ cache }) {
   return (
-    <Button to={`/caches/${cache.id}/edit`} variant="secondary" className="lg:w-24">
+    <Button to={`/caches/${cache.id}/edit`} variant="secondary" className="sm:w-24">
       Edit<span className="sr-only"> {cache.title}</span>
     </Button>
   )
@@ -191,7 +193,7 @@ function ActiveRow({ cache, slip, onPrint }) {
           onClick={() => onPrint(cache)}
           aria-disabled={slip === 'loading' || undefined}
           aria-describedby={slip === 'error' ? errorId : undefined}
-          className="min-w-0 aria-disabled:cursor-wait max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40"
+          className="min-w-0 aria-disabled:cursor-wait max-sm:whitespace-normal max-sm:px-3 max-sm:text-center sm:w-40"
         >
           {slip === 'loading' ? 'Getting the code…' : 'Print slip'}
           <span className="sr-only"> for {cache.title}</span>
@@ -221,7 +223,7 @@ function DownRow({ cache, change, onRemove }) {
           onClick={() => !saving && onRemove(cache)}
           aria-disabled={saving || undefined}
           aria-describedby={error ? errorId : undefined}
-          className={`${QUIET_BUTTON} min-w-0 max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40`}
+          className={`${QUIET_BUTTON} min-w-0 max-sm:whitespace-normal max-sm:px-3 max-sm:text-center sm:w-40`}
         >
           {saving ? 'Removing…' : 'Remove from list'}
           <span className="sr-only"> {cache.title}</span>
@@ -293,7 +295,7 @@ function RemovedRow({ cache, change, restored, onPutBack }) {
           onClick={() => !saving && onPutBack(cache)}
           aria-disabled={saving || undefined}
           aria-describedby={error ? errorId : undefined}
-          className={`${QUIET_BUTTON} min-w-0 max-lg:whitespace-normal max-lg:px-3 max-lg:text-center lg:w-40`}
+          className={`${QUIET_BUTTON} min-w-0 max-sm:whitespace-normal max-sm:px-3 max-sm:text-center sm:w-40`}
         >
           {saving ? 'Putting it back…' : 'Put back in list'}
           <span className="sr-only"> {cache.title}</span>
@@ -407,23 +409,23 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
           {/* The toggle is the section's heading, so people moving by
               heading find it too. */}
           <h2 id="removed-heading" className="text-label">
-          <button
-            type="button"
-            onClick={() => setShowRemoved((open) => !open)}
-            aria-expanded={showRemoved}
-            aria-controls="removed-caches"
-            className={`${QUIET_BUTTON} -ml-4 gap-1.5`}
-          >
-            {showRemoved ? 'Hide removed caches' : 'Show removed caches'}{' '}
-            {/* No "(0)" once every removed cache has been put back. */}
-            {removedCount > 0 && <span className="font-normal tabular-nums text-text-secondary">({removedCount})</span>}
-            <ChevronDown
-              aria-hidden="true"
-              size={18}
-              strokeWidth={2.25}
-              className={`motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out ${showRemoved ? 'rotate-180' : ''}`}
-            />
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowRemoved((open) => !open)}
+              aria-expanded={showRemoved}
+              aria-controls="removed-caches"
+              className={`${QUIET_BUTTON} -ml-4 gap-1.5`}
+            >
+              {showRemoved ? 'Hide removed caches' : 'Show removed caches'}{' '}
+              {/* No "(0)" once every removed cache has been put back. */}
+              {removedCount > 0 && <span className="font-normal tabular-nums text-text-secondary">({removedCount})</span>}
+              <ChevronDown
+                aria-hidden="true"
+                size={18}
+                strokeWidth={2.25}
+                className={`motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out ${showRemoved ? 'rotate-180' : ''}`}
+              />
+            </button>
           </h2>
           {showRemoved && (
             <div id="removed-caches" className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
@@ -462,7 +464,8 @@ function MyCachesPage() {
   // another cache's button while a code loads switches to that cache.
   const printRequest = useRef(0)
   // "Remove from list", "Undo" and "Put back in list": per cache id, the
-  // change in progress or the one that failed ({ action, status }).
+  // change in progress or the one that failed ({ action, status }, and for
+  // a failure kind: 'network' or 'refused', see listErrorKind).
   const [changes, setChanges] = useState({})
   // Caches removed and put back during this visit (see CacheGroups).
   const [justRemoved, setJustRemoved] = useState(() => new Set())
