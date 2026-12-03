@@ -52,9 +52,11 @@
   --radius-full: 9999px; /* pins, avatars, pill tags */
 
   /* Shadows: only things that float above the page have one. Names match
-     the Figma effect styles "Shadow / Pin" and "Shadow / Overlay". */
+     the Figma effect styles "Shadow / Pin" and "Shadow / Overlay";
+     overlay-up is Overlay turned upward. */
   --shadow-pin: 0 1px 3px 0 rgb(0 0 0 / 0.2); /* map pins, and the heart's circle on a photo */
-  --shadow-overlay: 0 6px 20px 0 rgb(23 27 24 / 0.14); /* popups, the map card, menus */
+  --shadow-overlay: 0 6px 20px 0 rgb(23 27 24 / 0.14); /* popups, menus, floating panels */
+  --shadow-overlay-up: 0 -6px 20px 0 rgb(23 27 24 / 0.14); /* the Overlay shadow cast upward: the phone map's cache card, which rises from the bottom edge */
 
   /* Motion: one strong ease-out for every UI animation (things appearing,
      presses, hovers). It starts fast, so the response feels instant. This
@@ -162,4 +164,79 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;
   }
+}
+
+/* The map (MapLibre, components/BaseMap.jsx) draws a few things of its own,
+   which Tailwind classes can't reach, so they're styled here. MapLibre's
+   stylesheet loads with the map, after this one, so each rule here starts
+   with .maplibregl-map to be more specific than MapLibre's and win anyway.
+   - The map itself can take keyboard focus (arrow keys pan it): show the
+     shared Focus Blue ring inside its edge, where it isn't cut off.
+   - The credits use our body font and Text Secondary. Their links get a
+     28px tall tap area (padding, pulled back with negative margins so the
+     line doesn't grow), and the links and the (i) button get the shared
+     focus ring (2px Focus Blue with a 2px white gap) instead of MapLibre's
+     light blue glow.
+   - The compact credits' (i) button is 28px (MapLibre's is 24px), and the
+     box around it grows to match.
+   - The note a map in a scrolling page shows ("Use two fingers to move the
+     map", "Use Ctrl + scroll to zoom the map") uses our font, on a wash of
+     our ink instead of MapLibre's Helvetica on raw black. */
+.maplibregl-map .maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+.maplibregl-map .maplibregl-ctrl-attrib {
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+}
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  display: inline-block;
+  padding-block: 4px;
+  margin-block: -4px;
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+}
+.maplibregl-map .maplibregl-ctrl-attrib a:hover {
+  color: var(--color-text-primary);
+}
+.maplibregl-map .maplibregl-ctrl-attrib a:focus-visible,
+.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 2px var(--color-bg-surface),
+    0 0 0 4px var(--color-focus);
+}
+.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background-position: center;
+}
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: 20px;
+  padding: 4px 28px 4px 0;
+  border-radius: var(--radius-2xl);
+}
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: 4px 32px 4px 8px;
+}
+.maplibregl-map .maplibregl-ctrl-bottom-left > .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: 4px 8px 4px 32px;
+}
+/* Credits in the bottom-left corner (the map page on phones and tablets)
+   stop 80px short of the right edge, so when they wrap they stay clear of
+   the map buttons stacked on the right (16px in, 48px wide, then a 16px
+   gap). */
+.maplibregl-map .maplibregl-ctrl-bottom-left {
+  right: 5rem;
+}
+.maplibregl-map .maplibregl-cooperative-gesture-screen {
+  background: color-mix(in srgb, var(--color-bg-inverse) 60%, transparent);
+  color: var(--color-text-on-accent);
+  font-family: var(--font-sans);
+  font-size: var(--text-body-strong);
+  line-height: var(--text-body-strong--line-height);
+  font-weight: var(--text-body-strong--font-weight);
+  text-align: center;
 }

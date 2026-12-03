@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 // "Show my location" for the map: the person's own position, only after they
 // press the button. It comes from the browser (navigator.geolocation) and
 // stays in this page's memory: HuskyCache never saves it or sends it to
-// Supabase (PRODUCT.md: "No stored locations"). It isn't tied to Google
-// Maps, so it works the same with any map library.
+// Supabase (PRODUCT.md: "No stored locations"). It isn't tied to the map
+// library (MapLibre), so it would work the same with any other.
 //
 // status: 'off' (not asked yet), 'locating', 'on', 'denied' (the person or
 // browser said no) or 'unavailable' (no signal, no GPS, or it timed out).

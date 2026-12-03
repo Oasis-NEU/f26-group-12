@@ -1,3 +1,5 @@
+import { nearestFirst } from '../lib/distance.js'
+
 // image: the cache's photo, for its card in the list. Never secret_code.
 const CACHE_COLUMNS = 'id,title,latitude,longitude,location_name,difficulty,image'
 
@@ -71,4 +73,16 @@ export function filterCaches(caches, query, filter, foundIds, favoriteIds = []) 
 
     return matchesFilter && (!search || searchableText.includes(search))
   })
+}
+
+// The order of the map's list. Near a searched address (near, from ?near=),
+// the nearest caches to it come first. Otherwise, once the person has
+// pressed "Show my location" (position) and hasn't asked for the default
+// order (nearestToYou false), the nearest to them come first. Otherwise the
+// newest come first, as loaded. Returns { caches, sortedBy } where sortedBy
+// is 'near', 'you' or null. where(cache) gives a cache's { lat, lng }.
+export function orderCaches(caches, { near = null, position = null, nearestToYou = true } = {}, where) {
+  if (near) return { caches: nearestFirst(caches, near, where), sortedBy: 'near' }
+  if (position && nearestToYou) return { caches: nearestFirst(caches, position, where), sortedBy: 'you' }
+  return { caches, sortedBy: null }
 }

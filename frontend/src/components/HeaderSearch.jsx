@@ -1,18 +1,26 @@
-import { CornerDownLeft, MapPin, Package, Search, X } from 'lucide-react'
+import { CornerDownLeft, MapPin, Package, Search, Signpost, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { matchParts, searchSuggestions } from '../lib/cacheSearch.js'
-import { mapSearchPath, readSearch, withSearch } from '../lib/searchQuery.js'
+import { searchSuggestions } from '../lib/cacheSearch.js'
+import { wantsAddressSearch } from '../lib/addressSearch.js'
+import { mapNearPath, mapSearchPath, readSearch, withNear, withSearch } from '../lib/searchQuery.js'
+import { useAddressSuggestions } from '../lib/useAddressSuggestions.js'
 import { useSearchableCaches } from '../lib/useSearchableCaches.js'
 import { FOCUS_RING } from './focusRing.js'
+import { AddressCredit, Highlighted, SuggestionGroup, SuggestionOption } from './SuggestionList.jsx'
 
 // The search box in the header (desktop only; on phones the map has its
 // own). It finds caches by name or by the place the hider named ("near
-// Snell"), not street addresses (yet), so it says "Search caches".
+// Snell"), and street addresses and named places around Boston ("360
+// Huntington Ave"), so the map can show the caches near them. So it says
+// "Search caches or addresses".
 //
-// As you type, a box under it suggests matching caches and places, like a
-// map app: a cache opens its page; a place shows its caches on the map; the
-// last row shows every match on the map. Arrow keys move through the
+// As you type, a box under it suggests matching caches, places and
+// addresses, like a map app: a cache opens its page; a place shows its
+// caches on the map; an address opens the map there with the nearest caches
+// first (/map?near=…); the last row shows every matching cache on the map.
+// Addresses come from Photon (lib/addressSearch.js), which means what's
+// typed is sent to Komoot once typing pauses. Arrow keys move through the
 // suggestions, Enter picks one, Escape closes the box. (It's the ARIA
 // combobox pattern, so screen readers hear each suggestion.)
 //
@@ -29,19 +37,6 @@ function focusFirstResult() {
 
 function cachesText(count) {
   return count === 1 ? '1 cache' : `${count} caches`
-}
-
-// The typed text in bold wherever it appears in a suggestion.
-function Highlighted({ text, query }) {
-  return matchParts(text, query).map((part, index) =>
-    part.match ? (
-      <strong key={index} className="font-bold">
-        {part.text}
-      </strong>
-    ) : (
-      <span key={index}>{part.text}</span>
-    ),
-  )
 }
 
 function HeaderSearch({ className = '' }) {
@@ -74,18 +69,26 @@ function HeaderSearch({ className = '' }) {
 
   const suggestions = useMemo(() => searchSuggestions(caches, value), [caches, value])
 
-  // Every row you can pick, in order: caches, places, then "See all" (only
-  // when there are more matches than the box lists).
+  const typed = Boolean(value.trim())
+  const open = focused && typed && !dismissed
+  // Addresses are only looked up while the box is open.
+  const addressSearch = useAddressSuggestions(value, open)
+
+  // Every row you can pick, in order: caches, places, "See all" (only when
+  // there are more matching caches than the box lists), then addresses.
+  // Addresses come last because they arrive a moment later, so the rows
+  // above them never move while someone's arrowing through them.
   const options = [
     ...suggestions.caches.map((cache) => ({ kind: 'cache', key: `cache-${cache.id}`, ...cache })),
     ...suggestions.places.map((place) => ({ kind: 'place', key: `place-${place.name}`, ...place })),
     ...(suggestions.total > suggestions.caches.length ? [{ kind: 'all', key: 'all' }] : []),
+    ...addressSearch.addresses.map((address) => ({ kind: 'address', key: `address-${address.id}`, ...address })),
   ]
   const optionId = (index) => `${baseId}-option-${index}`
 
-  const typed = Boolean(value.trim())
-  const open = focused && typed && !dismissed
   const listShown = open && options.length > 0
+  // Nothing to suggest yet, but addresses are still being looked up.
+  const waitingForAddresses = !options.length && addressSearch.searching
 
   // Keep the picked suggestion in view as the arrow keys move.
   useEffect(() => {
@@ -110,7 +113,12 @@ function HeaderSearch({ className = '' }) {
     setDismissed(true)
     setActive(-1)
     if (option.kind === 'cache') navigate(`/caches/${option.id}`)
-    else if (option.kind === 'place') {
+    else if (option.kind === 'address') {
+      // A new history entry, so Back returns to the map as it was.
+      const place = { lat: option.lat, lng: option.lng, label: option.label }
+      if (onMap) setParams((current) => withNear(current, place))
+      else navigate(mapNearPath(place))
+    } else if (option.kind === 'place') {
       if (onMap) setParams((current) => withSearch(current, option.name), { replace: true })
       else navigate(mapSearchPath(option.name), { state: { focusSearch: true } })
     } else showAllOnMap()
@@ -164,7 +172,7 @@ function HeaderSearch({ className = '' }) {
       className={`relative min-w-0 ${className}`}
     >
       <label htmlFor="site-search" className="sr-only">
-        Search caches
+        Search caches or addresses
       </label>
       <input
         ref={inputRef}
@@ -179,7 +187,7 @@ function HeaderSearch({ className = '' }) {
         value={value}
         onChange={(event) => change(event.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Search caches"
+        placeholder="Search caches or addresses"
         autoComplete="off"
         enterKeyHint="search"
         autoFocus={focusOnArrival}
@@ -238,9 +246,15 @@ function HeaderSearch({ className = '' }) {
               Couldn’t load suggestions. Press Enter to search the map.
             </p>
           )}
-          {!loading && !failed && !options.length && (
+          {!loading && !failed && waitingForAddresses && (
+            <p className="px-3 py-2.5 text-small text-text-secondary">Searching…</p>
+          )}
+          {!loading && !failed && !options.length && !waitingForAddresses && (
             <p className="px-3 py-2.5 text-small text-text-secondary">
-              No caches match “{value.trim()}”. Try part of a cache’s name or a place, like “Snell”.
+              {wantsAddressSearch(value)
+                ? `Nothing matches “${value.trim()}”. Try part of a cache’s name, a place like “Snell”, or a street address.`
+                : `No caches match “${value.trim()}”. Try part of a cache’s name or a place, like “Snell”.`}
+              {addressSearch.failed && ' Addresses couldn’t be searched right now.'}
             </p>
           )}
           <div id={listId} role="listbox" aria-label="Suggestions" hidden={!listShown}>
@@ -248,25 +262,22 @@ function HeaderSearch({ className = '' }) {
               { kind: 'cache', heading: 'Caches' },
               { kind: 'place', heading: 'Places' },
               { kind: 'all', heading: null },
+              { kind: 'address', heading: 'Addresses' },
             ].map(({ kind, heading }) => {
               const rows = options.map((option, index) => ({ option, index })).filter(({ option }) => option.kind === kind)
               if (!rows.length) return null
-              const headingId = `${baseId}-${kind}-heading`
               return (
-                <div
+                <SuggestionGroup
                   key={kind}
-                  role="group"
-                  aria-labelledby={heading ? headingId : undefined}
-                  aria-label={heading ? undefined : 'More'}
-                  className={kind === 'all' ? 'mt-1 border-t border-border-subtle pt-1 contrast-more:border-border-input' : ''}
+                  id={`${baseId}-${kind}`}
+                  heading={heading}
+                  label="More"
+                  // "See all", and addresses after cache suggestions, sit
+                  // under a divider: they're a different kind of result.
+                  divided={kind === 'all' || (kind === 'address' && rows[0].index > 0)}
                 >
-                  {heading && (
-                    <div id={headingId} role="presentation" className="px-3 pb-1 pt-2 text-small text-text-secondary">
-                      {heading}
-                    </div>
-                  )}
                   {rows.map(({ option, index }) => {
-                    const Icon = { cache: Package, place: MapPin, all: Search }[option.kind]
+                    const Icon = { cache: Package, place: MapPin, address: Signpost, all: Search }[option.kind]
                     let main
                     let sub = null
                     if (option.kind === 'cache') {
@@ -275,42 +286,34 @@ function HeaderSearch({ className = '' }) {
                     } else if (option.kind === 'place') {
                       main = <Highlighted text={option.name} query={value} />
                       sub = `${cachesText(option.count)} here`
+                    } else if (option.kind === 'address') {
+                      main = <Highlighted text={option.label} query={value} />
+                      sub = option.detail || null
                     } else {
                       main = onMap
                         ? `Show all ${suggestions.total} in the list`
                         : `See all ${cachesText(suggestions.total)} on the map`
                     }
                     return (
-                      <div
+                      <SuggestionOption
                         key={option.key}
                         id={optionId(index)}
-                        role="option"
-                        aria-selected={index === active}
-                        // Keep focus in the box, so the click isn't a blur.
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => choose(option)}
-                        onMouseMove={() => setActive(index)}
-                        className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 ${
-                          index === active ? 'bg-bg-subtle' : ''
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg-page text-text-secondary"
-                        >
-                          <Icon size={16} />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-body text-text-primary">{main}</span>
-                          {sub && <span className="truncate text-small text-text-secondary">{sub}</span>}
-                        </span>
-                      </div>
+                        icon={Icon}
+                        main={main}
+                        sub={sub}
+                        active={index === active}
+                        onChoose={() => choose(option)}
+                        onHover={() => setActive(index)}
+                      />
                     )
                   })}
-                </div>
+                </SuggestionGroup>
               )
             })}
           </div>
+          {/* Whenever addresses are looked up (3+ letters), say who looks
+              them up and credit OpenStreetMap, while searching too. */}
+          {wantsAddressSearch(value) && <AddressCredit />}
         </div>
       )}
     </form>
