@@ -323,7 +323,7 @@ function FilterChips({ value, onChange }) {
 // for the place; with the list it also says how the list is sorted.
 function NearLine({ place, compact, onClear }) {
   return (
-    <div className="flex min-h-12 items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface py-1 pl-3 pr-1 contrast-more:border-border-input">
+    <div className="flex min-h-12 shrink-0 items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface py-1 pl-3 pr-1 contrast-more:border-border-input">
       <PlaceIcon aria-hidden="true" size={18} className="shrink-0 text-text-primary" />
       <p className="min-w-0 flex-1">
         <span className="block truncate text-body-strong text-text-primary">Near {place.label}</span>
@@ -349,25 +349,34 @@ function NearLine({ place, compact, onClear }) {
 // other order. "Nearest to you first" is the default once there's a
 // position; "Newest first" is the list's usual order. The line also says
 // the position stays on the device. Nothing here goes in the address bar.
+//
+// The button sits beside the words when there's room (the tablet list) and
+// wraps under them otherwise (the desktop panel, phones), so the words keep
+// a readable width instead of squeezing into a narrow column. Its -ml-3
+// lines its label up with the words when it wraps, and keeps a 12px gap
+// beside them when it doesn't.
 function YouLine({ nearestToYou, onToggle, className = '' }) {
   return (
     <div
-      className={`flex min-h-12 items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface py-2 pl-3 pr-1 contrast-more:border-border-input ${className}`}
+      className={`flex min-h-12 shrink-0 items-start gap-3 rounded-lg border border-border-subtle bg-bg-surface py-1 pl-3 pr-1 contrast-more:border-border-input ${className}`}
     >
-      <LocateFixed aria-hidden="true" size={18} className="shrink-0 text-text-primary" />
-      <p className="min-w-0 flex-1">
-        <span className="block text-body-strong text-text-primary">
-          {nearestToYou ? 'Nearest to you first' : 'Newest first'}
-        </span>
-        <span className="block text-small text-text-secondary">Your location stays on this device.</span>
-      </p>
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-3 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
-      >
-        {nearestToYou ? 'Show newest first' : 'Show nearest first'}
-      </button>
+      {/* Lined up with the first line of words (24px tall). */}
+      <LocateFixed aria-hidden="true" size={18} className="mt-[7px] shrink-0 text-text-primary" />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+        <p className="min-w-0 flex-[1_1_15rem] py-1">
+          <span className="block text-body-strong text-text-primary">
+            {nearestToYou ? 'Nearest to you first' : 'Newest first'}
+          </span>
+          <span className="block text-small text-text-secondary">Your location stays on this device.</span>
+        </p>
+        <button
+          type="button"
+          onClick={onToggle}
+          className={`-ml-3 flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg px-3 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
+        >
+          {nearestToYou ? 'Show newest first' : 'Show nearest first'}
+        </button>
+      </div>
     </div>
   )
 }
@@ -687,7 +696,7 @@ function MapControls({ locationStatus, onLocate, onCampus, onZoom }) {
   return (
     <div className="absolute bottom-4 right-4 z-10 flex flex-col items-end gap-2 lg:bottom-12 lg:right-6">
       {message && (
-        <p role="status" className="max-w-[16rem] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-primary shadow-overlay">
+        <p role="status" className="max-w-[16rem] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-primary shadow-overlay contrast-more:border contrast-more:border-border-input">
           {message}
         </p>
       )}
@@ -1047,7 +1056,7 @@ function MapPage() {
               <FilterChips value={activeFilter} onChange={setFilter} />
             </div>
             {liveMessage && (
-              <p className="ml-auto max-w-[240px] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-secondary shadow-overlay">
+              <p className="ml-auto max-w-[240px] rounded-lg bg-bg-surface px-3 py-2 text-small text-text-secondary shadow-overlay contrast-more:border contrast-more:border-border-input">
                 {liveMessage}
               </p>
             )}
