@@ -87,15 +87,26 @@ export function ordinal(n) {
 // function's most (100), so the people around you are almost always in it.
 export const STANDING_LIMIT = 100
 
-// How many rows the "Find logged!" slice shows: you, the person just above
-// you, and the people under you (often the ones you just passed).
-export const STANDING_ROWS = 4
+// How many rows the "Find logged!" slice shows: the person just above you,
+// you, and the person under you (often someone you just passed).
+export const STANDING_ROWS = 3
 
 // Where a find just left you, from the board loaded after it (see
 // loadLeaderboard) and the points it earned. Returns null if your row isn't
 // there (the board can't have caught up yet). Otherwise:
 //   rows        up to STANDING_ROWS rows around yours, best first, each a
-//               person plus passed: true on people you just went past
+//               person plus:
+//                 passed    true on people you just went past (they had
+//                           your old score or more, and less than your new
+//                           one)
+//                 fromRank  their place before this find (one lower for
+//                           people you passed or, on a first find, went
+//                           in above)
+//                 slots     how many rows from here the row was before the
+//                           find, for the climb: yours, the number of
+//                           people you passed in the slice (they were
+//                           above you); theirs -1; on a first find, -1 for
+//                           everyone under you (you went in above them)
 //   me          your row
 //   fromRank    your place before this find, or null when it's your first
 //               find or it can't be told (someone ahead of your old score
@@ -122,17 +133,31 @@ export function standingAfterFind(board, earned, size = STANDING_ROWS) {
     !isNew && complete ? 1 + others.filter((person) => person.points > fromPoints).length : null
 
   // Outside the loaded list, you're shown on your own.
-  if (index < 0) return { rows: [{ ...me, passed: false }], me, fromRank: null, fromPoints, isNew }
+  if (index < 0) {
+    return { rows: [{ ...me, passed: false, slots: 0, fromRank: me.rank }], me, fromRank: null, fromPoints, isNew }
+  }
 
   // One row above yours when there is one, then fill down (or up, near the
   // bottom of the board).
   let start = Math.max(0, index - 1)
   const end = Math.min(list.length, start + size)
   start = Math.max(0, end - size)
-  const rows = list.slice(start, end).map((person) => ({
-    ...person,
-    passed: !person.isMe && !isNew && person.points > fromPoints && person.points < me.points,
-  }))
+  const slice = list.slice(start, end)
+  const meAt = slice.findIndex((person) => person.isMe)
+  const isPassed = (person) =>
+    !person.isMe && !isNew && person.points >= fromPoints && person.points < me.points
+  const passedCount = slice.filter(isPassed).length
+  const rows = slice.map((person, at) => {
+    const passed = isPassed(person)
+    // On a first find you went in above everyone under you; only people
+    // with fewer points than you drop a place (equal points share it).
+    const pushedDown = isNew && at > meAt
+    let slots = 0
+    if (person.isMe) slots = isNew ? 0 : passedCount
+    else if (passed || pushedDown) slots = -1
+    const dropped = passed || (pushedDown && person.points < me.points)
+    return { ...person, passed, slots, fromRank: dropped ? person.rank - 1 : person.rank }
+  })
   return { rows, me, fromRank, fromPoints, isNew }
 }
 

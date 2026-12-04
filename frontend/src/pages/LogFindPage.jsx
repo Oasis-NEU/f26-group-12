@@ -17,7 +17,6 @@ import {
   clearDraft,
   describeLogFindError,
   logFind,
-  pointsText,
   readDraft,
   saveDraft,
   saveFindNotes,
@@ -334,9 +333,15 @@ function earnedPoints(points, difficulty) {
 const CLIMB_DELAY_MS = 500
 const CLIMB_MS = 400
 // The rows' climb in CSS: each row starts --slots rows away (a row is
-// 100% of its own height plus the list's 8px gap) and moves to its place.
+// 100% of its own height; the rows touch, split by 1px lines) and moves to
+// its place. The duration and delay are CLIMB_MS and CLIMB_DELAY_MS.
 const CLIMB =
-  'motion-safe:transition-[translate] motion-safe:duration-400 motion-safe:delay-500 motion-safe:ease-[cubic-bezier(0.77,0,0.175,1)] motion-safe:starting:[translate:0_calc(var(--slots)*(100%_+_0.5rem))]'
+  'motion-safe:transition-[translate] motion-safe:duration-400 motion-safe:delay-500 motion-safe:ease-[cubic-bezier(0.77,0,0.175,1)] motion-safe:starting:[translate:0_calc(var(--slots)*100%)]'
+// On a first find your row isn't climbing from anywhere: it fades in and
+// settles 8px into the gap the rows under it make as they step down, on
+// the same timing.
+const JOIN =
+  'motion-safe:transition-[opacity,translate] motion-safe:duration-400 motion-safe:delay-500 motion-safe:ease-[cubic-bezier(0.77,0,0.175,1)] motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0'
 
 function easeInOutQuart(t) {
   return t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2
@@ -344,6 +349,19 @@ function easeInOutQuart(t) {
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+// false until the climb has landed (CLIMB_DELAY_MS + CLIMB_MS), so a row's
+// news ("Up from 6th", "You passed them") waits for the moment it's true.
+// Rows that don't move, and reduced motion, start landed.
+function useLanded(moves) {
+  const [landed, setLanded] = useState(() => !moves || prefersReducedMotion())
+  useEffect(() => {
+    if (landed) return
+    const timer = setTimeout(() => setLanded(true), CLIMB_DELAY_MS + CLIMB_MS)
+    return () => clearTimeout(timer)
+  }, [landed])
+  return landed
 }
 
 function CountUp({ from, to }) {
@@ -364,48 +382,50 @@ function CountUp({ from, to }) {
   // Screen readers get the new number only, never the count.
   return (
     <>
-      <span aria-hidden="true">{value}</span>
-      <span className="sr-only">{to}</span>
+        <span aria-hidden="true">{value}</span>
+        <span className="sr-only">{to}</span>
     </>
   )
 }
 
 const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
 
-// One row of the leaderboard slice, drawn like the Leaderboard page's rows
-// (the same white row, and your row's Subtle fill with its 2px ink edge and
-// "(you)"), minus the avatar: the column is narrow, so names get the room.
-// Under each name: how you moved ("Up from 6th", "New on the board"), "You
-// passed them" on people you just went past, or their finds. slots: how
-// many rows away it starts for the climb (yours: the people you passed,
-// below; theirs: -1, one row up; 0 for everyone else).
-function StandingRow({ person, standing, slots }) {
+// One row of the leaderboard slice, in one white card with the others (1px
+// lines between them). Your row is marked as on the Leaderboard page: the
+// Subtle fill, a 2px ink edge (an inset ring, rounded with the card at its
+// ends) and "(you)". No avatars: the column is narrow, so names get the
+// room. Under each name: how you moved ("Up from 6th", "Your first find!"),
+// "You passed them" on people you just went past, or their finds. While
+// the rows still sit in the old order, everyone shows their finds; the
+// news fades in (150ms) as the climb lands. Screen readers always get the
+// news.
+function StandingRow({ person, standing }) {
   const you = person.isMe
   const unit = pointsUnit(person.points)
   const climbed = you && standing.fromRank && standing.fromRank > person.rank
-  let note = findsLabel(person.finds)
-  if (you && standing.isNew) note = 'New on the board'
-  else if (climbed) note = `Up from ${ordinal(standing.fromRank)}`
-  else if (person.passed) note = 'You passed them'
+  const joined = you && standing.isNew
+  const landed = useLanded(person.slots !== 0)
+  let news = findsLabel(person.finds)
+  if (joined) news = person.finds === 1 ? 'Your first find!' : 'New on the board'
+  else if (climbed) news = `Up from ${ordinal(standing.fromRank)}`
+  else if (person.passed) news = 'You passed them'
+  const note = landed ? news : findsLabel(person.finds)
+  // Your news is in ink; everyone else's is secondary.
+  const ink = landed && (climbed || joined)
   return (
     <li
-      style={slots ? { '--slots': slots } : undefined}
-      className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${slots ? CLIMB : ''} ${
+      style={person.slots ? { '--slots': person.slots } : undefined}
+      className={`flex items-center gap-3 px-4 py-3 ${person.slots ? CLIMB : ''} ${joined ? JOIN : ''} ${
         // Yours passes over theirs, so it's drawn on top.
-        you ? 'relative z-10 border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong' : `bg-bg-surface ${CARD_BORDER}`
+        you
+          ? 'relative z-10 bg-bg-subtle ring-2 ring-inset ring-border-strong first:rounded-t-[0.9375rem] last:rounded-b-[0.9375rem]'
+          : 'bg-bg-surface'
       }`}
     >
       <p className="min-w-8 shrink-0 text-body-strong tabular-nums">
         <span className="sr-only">Rank </span>
-        {/* Yours counts up to your new place; theirs each drop one, as you
-            pass them (you were behind them, now you're ahead). */}
-        {climbed ? (
-          <CountUp from={standing.fromRank} to={person.rank} />
-        ) : person.passed ? (
-          <CountUp from={person.rank - 1} to={person.rank} />
-        ) : (
-          person.rank
-        )}
+        {/* Counts from the place before the find: yours up, theirs down one. */}
+        {person.fromRank !== person.rank ? <CountUp from={person.fromRank} to={person.rank} /> : person.rank}
       </p>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex min-w-0 gap-1 text-body-strong">
@@ -414,10 +434,17 @@ function StandingRow({ person, standing, slots }) {
           </span>
           {you && <span className="shrink-0">(you)</span>}
         </p>
-        <p className={`flex items-center gap-1 text-small ${climbed ? 'text-text-primary' : 'text-text-secondary'}`}>
-          {climbed && <ArrowUp aria-hidden="true" size={14} strokeWidth={2.5} />}
+        <p
+          key={note}
+          aria-hidden="true"
+          className={`flex items-center gap-1 text-small transition-opacity duration-150 ease-out starting:opacity-0 ${
+            ink ? 'text-text-primary' : 'text-text-secondary'
+          }`}
+        >
+          {landed && climbed && <ArrowUp aria-hidden="true" size={14} strokeWidth={2.5} />}
           {note}
         </p>
+        <p className="sr-only">{news}</p>
       </div>
       <p className="shrink-0 text-right text-body-strong tabular-nums">
         {you ? <CountUp from={standing.fromPoints} to={person.points} /> : person.points}
@@ -428,18 +455,19 @@ function StandingRow({ person, standing, slots }) {
   )
 }
 
-// The points: what the find earned and why (its difficulty, as bars), then
+// The points: what the find earned, big ("+3" in Display, the heading's
+// size, with "points" in Title), and why (its difficulty, as bars), then
 // the slice of the leaderboard around you, so the climb is people you just
 // passed, not only a number. Without the board (it didn't load in time, or
 // your row isn't on it yet) it's just the first part.
 function PointsEarned({ earned, standing }) {
-  // The people you passed sit right under you, so your row starts that
-  // many rows down.
-  const passed = standing?.rows.filter((person) => person.passed).length ?? 0
   return (
     <div className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
       <div id="find-logged-points" className="flex flex-col items-center gap-1">
-        <p className="text-heading text-text-primary">{pointsText(earned)}</p>
+        <p className="flex items-baseline gap-2 text-text-primary">
+          <span className="text-display tabular-nums">+{earned}</span>
+          <span className="text-title">{earned === 1 ? 'point' : 'points'}</span>
+        </p>
         <p className="flex items-center gap-2 text-small text-text-secondary">
           {/* The words say the difficulty, so screen readers skip the bars. */}
           <span aria-hidden="true" className="contents">
@@ -447,21 +475,23 @@ function PointsEarned({ earned, standing }) {
           </span>
           for a difficulty {earned} find
         </p>
-        {standing && (
-          <p id="find-logged-rank" className="sr-only">
-            {standingLine(standing)}
-          </p>
-        )}
       </div>
+      {/* Beside the points, not inside them: the heading reads both, once each. */}
       {standing && (
-        <ol aria-label="The leaderboard around you" className="flex flex-col gap-2 text-left">
+        <p id="find-logged-rank" className="sr-only">
+          {standingLine(standing)}
+        </p>
+      )}
+      {standing && (
+        // role="list": Safari drops the list from screen readers once its
+        // bullets are styled away.
+        <ol
+          role="list"
+          aria-label="The leaderboard around you"
+          className={`divide-y divide-border-subtle overflow-hidden rounded-2xl border bg-bg-surface text-left contrast-more:divide-border-input ${CARD_BORDER}`}
+        >
           {standing.rows.map((person) => (
-            <StandingRow
-              key={person.username}
-              person={person}
-              standing={standing}
-              slots={person.isMe ? passed : person.passed ? -1 : 0}
-            />
+            <StandingRow key={person.username} person={person} standing={standing} />
           ))}
         </ol>
       )}
@@ -502,7 +532,19 @@ function FindLogged({ cache, cacheId, userId, earned, standing }) {
   // log_find doesn't send back the find's time; it was just now.
   const [foundOn] = useState(() => formatFoundDate(new Date().toISOString()))
 
+  // Phones: leave room for the bottom bar when the browser scrolls the
+  // journal note into view (the keyboard opening), as on the code form.
+  useEffect(() => {
+    const root = document.documentElement
+    const before = root.style.scrollPaddingBottom
+    root.style.scrollPaddingBottom = '6rem'
+    return () => {
+      root.style.scrollPaddingBottom = before
+    }
+  }, [])
+
   return (
+    <>
     <div className={`${COLUMN} flex flex-col items-center gap-4 text-center`}>
       <FoundPin />
       {/* Focus lands here; screen readers then also hear the place and points. */}
@@ -518,7 +560,8 @@ function FindLogged({ cache, cacheId, userId, earned, standing }) {
         <JournalNotes cacheId={cacheId} userId={userId} />
       </div>
       <div className="flex w-full flex-col gap-3">
-        <Button to="/map" fullWidth>
+        {/* Desktop: the main button sits here; phones pin it below. */}
+        <Button to="/map" fullWidth className="max-lg:hidden">
           Back to the map
         </Button>
         <Button to="/journal" variant="secondary" fullWidth>
@@ -526,6 +569,17 @@ function FindLogged({ cache, cacheId, userId, earned, standing }) {
         </Button>
       </div>
     </div>
+    {/* Phones: "Back to the map" is pinned to the bottom of the screen, in
+        reach of a thumb, like "Log find" was: the next cache is the point,
+        and the board and the journal box push the end of the page down. */}
+    <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-border-subtle bg-bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] contrast-more:border-border-input lg:hidden">
+      <div className={COLUMN}>
+        <Button to="/map" fullWidth>
+          Back to the map
+        </Button>
+      </div>
+    </div>
+    </>
   )
 }
 
@@ -862,7 +916,7 @@ function LogFindPage() {
             lower, closer to the middle of the screen. */}
         <div
           className={`flex w-full flex-1 flex-col gap-5 overflow-clip px-4 lg:px-0 ${
-            kind === 'logged' ? 'pb-8 pt-16 lg:pt-24' : 'pt-4 lg:pb-12 lg:pt-10'
+            kind === 'logged' ? 'pt-16 lg:pb-8 lg:pt-24' : 'pt-4 lg:pb-12 lg:pt-10'
           }`}
         >
           {showBack && (

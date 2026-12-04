@@ -138,9 +138,14 @@ const board = [
 
 test('after a find: the slice around you, your old place, and who you passed', () => {
   const standing = standingAfterFind({ rows: board, ownRowBelow: null }, 3)
+  // [name, passed, slots (where it starts the climb), rank before]
   assert.deepEqual(
-    standing.rows.map((row) => [row.username, row.passed]),
-    [['huskyfan', false], ['you', false], ['mapmaker', true], ['nuwalker', true]],
+    standing.rows.map((row) => [row.username, row.passed, row.slots, row.fromRank]),
+    [
+      ['huskyfan', false, 0, 3],
+      ['you', false, 1, 4],
+      ['mapmaker', true, -1, 4],
+    ],
   )
   // Before: 8 points, behind 5 people (quad was tied with you at 8).
   assert.equal(standing.fromPoints, 8)
@@ -149,17 +154,26 @@ test('after a find: the slice around you, your old place, and who you passed', (
   assert.equal(standingLine(standing), 'You’re 4th on the leaderboard, up from 6th.')
 })
 
-test('at the top or bottom of the board, the slice still has four rows', () => {
+test('at the top or bottom of the board, the slice still has three rows', () => {
   const top = [person(1, 'you', 30, 9, true), ...board.slice(0, 4).map((p, i) => ({ ...p, rank: i + 2 }))]
   assert.deepEqual(
     standingAfterFind({ rows: top, ownRowBelow: null }, 2).rows.map((row) => row.username),
-    ['you', 'maya_c', 'theo.r', 'huskyfan'],
+    ['you', 'maya_c', 'theo.r'],
   )
   const bottom = [...board.slice(0, 3), person(4, 'you', 2, 2, true)]
   assert.deepEqual(
     standingAfterFind({ rows: bottom, ownRowBelow: null }, 1).rows.map((row) => row.username),
-    ['maya_c', 'theo.r', 'huskyfan', 'you'],
+    ['theo.r', 'huskyfan', 'you'],
   )
+})
+
+test('people tied with your old score count as passed', () => {
+  // You had 8, tied with quad; now 9, so quad (8) is behind you.
+  const rows = [person(1, 'maya_c', 21), person(2, 'you', 9, 4, true), person(3, 'quad', 8)]
+  const standing = standingAfterFind({ rows, ownRowBelow: null }, 1)
+  assert.equal(standing.fromRank, 2)
+  assert.deepEqual(standing.rows.at(-1), { ...rows[2], passed: true, slots: -1, fromRank: 2 })
+  assert.equal(standing.rows[1].slots, 1)
 })
 
 test('a first find puts you on the board, with nobody "passed"', () => {
@@ -168,6 +182,11 @@ test('a first find puts you on the board, with nobody "passed"', () => {
   assert.equal(standing.isNew, true)
   assert.equal(standing.fromRank, null)
   assert.equal(standing.rows.some((row) => row.passed), false)
+  // You went in above quad, who drops a place and starts one row up.
+  assert.deepEqual(
+    standing.rows.map((row) => [row.username, row.slots, row.fromRank]),
+    [['huskyfan', 0, 3], ['you', 0, 4], ['quad', -1, 4]],
+  )
   assert.equal(standingLine(standing), 'You’re on the leaderboard now, in 4th.')
 })
 
@@ -190,7 +209,7 @@ test('your old place is left out when people ahead of it may be off the list', (
 test('outside the loaded list you are shown on your own; no row means null', () => {
   const me = person(152, 'you', 6, 2, true)
   const standing = standingAfterFind({ rows: board.filter((p) => !p.isMe), ownRowBelow: me }, 2)
-  assert.deepEqual(standing.rows, [{ ...me, passed: false }])
+  assert.deepEqual(standing.rows, [{ ...me, passed: false, slots: 0, fromRank: 152 }])
   assert.equal(standing.fromRank, null)
   assert.equal(standingAfterFind({ rows: [], ownRowBelow: null }, 2), null)
   assert.equal(standingAfterFind(null, 2), null)
