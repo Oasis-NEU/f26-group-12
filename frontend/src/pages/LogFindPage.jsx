@@ -1,7 +1,9 @@
+import { ArrowUp } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import chevronLeft from '../assets/figma/chevron-left.svg'
 import Button from '../components/Button.jsx'
+import DifficultyMeter from '../components/DifficultyMeter.jsx'
 import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
@@ -20,6 +22,7 @@ import {
   saveDraft,
   saveFindNotes,
 } from '../lib/logFind.js'
+import { findsLabel, ordinal, pointsUnit, standingLine } from '../lib/leaderboard.js'
 import { supabase } from '../lib/supabaseClient.js'
 import { useLogFind } from '../lib/useLogFind.js'
 import { contourRing } from './cacheDetail/contours.js'
@@ -31,7 +34,8 @@ import { formatFoundDate } from './cacheDetailData.js'
 // At the cache, the page asks for one thing: the secret code from the slip.
 // log_find checks it in the database; a wrong code shows under the code box
 // (and keeps what they typed), a right one shows "Find logged!": the
-// cache's found pin, the points earned, and then, optionally, a rating and
+// cache's found pin, the points earned with the leaderboard around you,
+// and then, optionally, a rating and
 // a journal note to add to the find. Signed-out visitors get the login
 // dialog over the page, and the form appears once they've logged in. If
 // their login runs out mid-form, the code they typed is kept for this tab.
@@ -298,8 +302,152 @@ function JournalNotes({ cacheId, userId }) {
   )
 }
 
+// How long "Log find" waits for the leaderboard before showing "Find
+// logged!" without it, so the board never pops in and pushes the journal
+// box down once someone has started on it.
+const STANDING_WAIT_MS = 1500
+
+// The promise's answer, or null if it takes longer than ms.
+function within(promise, ms) {
+  let timer
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
+
+// The points a find earned: what log_find stored on it (its cache's
+// difficulty at that moment), or the difficulty the page loaded if it
+// didn't say. Always 1 to 5.
+function earnedPoints(points, difficulty) {
+  return Math.min(5, Math.max(1, Math.round(Number(points ?? difficulty)) || 1))
+}
+
+// The count on your row: your old place and points turn into the new ones,
+// once, starting as the board finishes rising in (COUNT_DELAY_MS) and
+// slowing as it lands (COUNT_MS, an ease-out like the theme's). With
+// reduced motion on it starts at the new number.
+const COUNT_DELAY_MS = 300
+const COUNT_MS = 600
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+function CountUp({ from, to }) {
+  const [value, setValue] = useState(() => (prefersReducedMotion() ? to : from))
+  useEffect(() => {
+    if (from === to || prefersReducedMotion()) return
+    let frame
+    let start
+    function tick(now) {
+      start ??= now
+      const t = Math.min(1, Math.max(0, (now - start - COUNT_DELAY_MS) / COUNT_MS))
+      setValue(Math.round(from + (to - from) * (1 - (1 - t) ** 4)))
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [from, to])
+  // Screen readers get the new number only, never the count.
+  return (
+    <>
+      <span aria-hidden="true">{value}</span>
+      <span className="sr-only">{to}</span>
+    </>
+  )
+}
+
+const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
+
+// One row of the leaderboard slice, drawn like the Leaderboard page's rows
+// (the same white row, and your row's Subtle fill with its 2px ink edge and
+// "(you)"), minus the avatar: the column is narrow, so names get the room.
+// Under each name: how you moved ("Up from 6th", "New on the board"), "You
+// passed them" on people you just went past, or their finds.
+function StandingRow({ person, standing }) {
+  const you = person.isMe
+  const unit = pointsUnit(person.points)
+  const climbed = you && standing.fromRank && standing.fromRank > person.rank
+  let note = findsLabel(person.finds)
+  if (you && standing.isNew) note = 'New on the board'
+  else if (climbed) note = `Up from ${ordinal(standing.fromRank)}`
+  else if (person.passed) note = 'You passed them'
+  return (
+    <li
+      className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
+        you ? 'border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong' : `bg-bg-surface ${CARD_BORDER}`
+      }`}
+    >
+      <p className="min-w-8 shrink-0 text-body-strong tabular-nums">
+        <span className="sr-only">Rank </span>
+        {climbed ? <CountUp from={standing.fromRank} to={person.rank} /> : person.rank}
+      </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="flex min-w-0 gap-1 text-body-strong">
+          <span className="truncate" title={person.username}>
+            {person.username}
+          </span>
+          {you && <span className="shrink-0">(you)</span>}
+        </p>
+        <p className={`flex items-center gap-1 text-small ${climbed ? 'text-text-primary' : 'text-text-secondary'}`}>
+          {climbed && <ArrowUp aria-hidden="true" size={14} strokeWidth={2.5} />}
+          {note}
+        </p>
+      </div>
+      <p className="shrink-0 text-right text-body-strong tabular-nums">
+        {you ? <CountUp from={standing.fromPoints} to={person.points} /> : person.points}
+        <span aria-hidden="true"> {unit.short}</span>
+        <span className="sr-only"> {unit.spoken}</span>
+      </p>
+    </li>
+  )
+}
+
+// The points: what the find earned and why (its difficulty, as bars), then
+// the slice of the leaderboard around you, so the climb is people you just
+// passed, not only a number. Without the board (it didn't load in time, or
+// your row isn't on it yet) it's just the first part.
+function PointsEarned({ earned, standing }) {
+  return (
+    <div className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
+      <div id="find-logged-points" className="flex flex-col items-center gap-1">
+        <p className="text-heading text-text-primary">{pointsText(earned)}</p>
+        <p className="flex items-center gap-2 text-small text-text-secondary">
+          {/* The words say the difficulty, so screen readers skip the bars. */}
+          <span aria-hidden="true" className="contents">
+            <DifficultyMeter level={earned} showLabel={false} />
+          </span>
+          for a difficulty {earned} find
+        </p>
+        {standing && (
+          <p id="find-logged-rank" className="sr-only">
+            {standingLine(standing)}
+          </p>
+        )}
+      </div>
+      {standing && (
+        <ol aria-label="The leaderboard around you" className="flex flex-col gap-2 text-left">
+          {standing.rows.map((person) => (
+            <StandingRow key={person.username} person={person} standing={standing} />
+          ))}
+        </ol>
+      )}
+      {/* A quiet button (no outline; fills Subtle on hover), under the
+          board it opens. The page's Primary and Secondary stay at the end. */}
+      <Link
+        to="/leaderboard"
+        className={`flex h-12 w-full items-center justify-center rounded-lg px-5 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
+      >
+        {standing ? 'See the full leaderboard' : 'See the leaderboard'}
+      </Link>
+    </div>
+  )
+}
+
 // "Find logged!": the cache's pin turning to found, the place, the date,
-// the points earned, the optional journal notes, and where to go next.
+// the points earned and where they leave you on the leaderboard, the
+// optional journal notes, and where to go next.
 // The place leads; the points come second, since points "add motivation
 // but are not the core" (PRODUCT.md). "Back to the map" is the main action:
 // the first principle is getting people outside, to the next cache.
@@ -307,19 +455,18 @@ function JournalNotes({ cacheId, userId }) {
 // This is the one celebration DESIGN.md allows (the moment the find
 // happens), kept inside its motion rules: the found pin grows in from 90%
 // (250ms), then the points and the journal box rise 4px (200ms, starting
-// 100ms in), all done by about 300ms, on the shared ease-out. starting: is
-// the style each part animates from (CSS @starting-style). With reduced
-// motion on, they only fade in.
+// 100ms in), all done by about 300ms, on the shared ease-out; then your
+// row on the board counts from your old place and points to the new ones
+// (600ms, see CountUp). starting: is the style each part animates from
+// (CSS @starting-style). With reduced motion on, they only fade in and the
+// numbers don't count.
 const RISE_IN =
   'transition-[opacity,translate] delay-100 duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0'
 
-function FindLogged({ cache, cacheId, userId, earnedPoints, totalPoints }) {
+function FindLogged({ cache, cacheId, userId, earned, standing }) {
   useEffect(() => {
     document.getElementById(HEADING_ID)?.focus()
   }, [])
-  // What log_find stored on the find (its cache's difficulty at that
-  // moment), or the difficulty the page loaded if it didn't say.
-  const earned = Math.min(5, Math.max(1, Math.round(Number(earnedPoints ?? cache.difficulty)) || 1))
   // log_find doesn't send back the find's time; it was just now.
   const [foundOn] = useState(() => formatFoundDate(new Date().toISOString()))
 
@@ -327,26 +474,14 @@ function FindLogged({ cache, cacheId, userId, earnedPoints, totalPoints }) {
     <div className={`${COLUMN} flex flex-col items-center gap-4 text-center`}>
       <FoundPin />
       {/* Focus lands here; screen readers then also hear the place and points. */}
-      <Heading className="text-display text-text-primary" describedBy="find-logged-place find-logged-points">
+      <Heading className="text-display text-text-primary" describedBy="find-logged-place find-logged-points find-logged-rank">
         Find logged!
       </Heading>
       <div id="find-logged-place" className="flex flex-col items-center gap-1">
         <p className="wrap-break-word text-title text-text-primary">{cache.title}</p>
         <p className="text-label text-found">Found by you on {foundOn}</p>
       </div>
-      {/* The points earned, on a white card like the rest (no tint: the
-          meaning colours each have one job, and points aren't one). */}
-      <div
-        id="find-logged-points"
-        className={`flex w-full flex-col items-center gap-1 rounded-2xl border border-border-subtle bg-bg-surface p-5 contrast-more:border-border-input ${RISE_IN}`}
-      >
-        <p className="text-heading text-text-primary">{pointsText(earned)}</p>
-        {/* The total arrives a moment later; its line keeps its space, so
-            nothing below jumps. */}
-        <p className="min-h-5 text-small text-text-secondary">
-          {totalPoints !== null && `You now have ${totalPoints === 1 ? '1 point' : `${totalPoints} points`}.`}
-        </p>
-      </div>
+      <PointsEarned earned={earned} standing={standing} />
       <div className={`w-full ${RISE_IN}`}>
         <JournalNotes cacheId={cacheId} userId={userId} />
       </div>
@@ -497,11 +632,11 @@ function LogFindPage() {
   const { cacheId } = useParams()
   const detail = useLogFind(cacheId)
   const { openLogin } = useLoginDialog()
-  // What happened when they pressed "Log find": { kind: 'logged', points }, or the
-  // reason log_find gave ({ kind: 'already-found' | 'hider' | 'inactive' |
+  // What happened when they pressed "Log find": { kind: 'logged', earned,
+  // standing } (the points it earned, and where it left them on the
+  // leaderboard or null; see standingAfterFind), or the reason log_find gave ({ kind: 'already-found' | 'hider' | 'inactive' |
   // 'signed-out' }). null before then.
   const [outcome, setOutcome] = useState(null)
-  const [totalPoints, setTotalPoints] = useState(null)
 
   // Signed out: the login dialog opens over the page (see below), and the
   // form appears once they've logged in (useLogFind notices by itself).
@@ -518,8 +653,12 @@ function LogFindPage() {
     // got lost (e.g. a dropped signal). That's a success.
     const lostAnswer = result.kind === 'already-found' && !detail.existingFind
     if (!result.kind || lostAnswer) {
-      setOutcome({ kind: 'logged', points: result.points ?? null })
-      detail.loadPoints().then(setTotalPoints)
+      // "Log find" keeps saying "Logging find…" while the leaderboard
+      // loads (up to STANDING_WAIT_MS), so "Find logged!" opens complete.
+      const earned = earnedPoints(result.points, detail.cache?.difficulty)
+      within(detail.loadStanding(earned), STANDING_WAIT_MS).then((standing) =>
+        setOutcome({ kind: 'logged', earned, standing }),
+      )
       return
     }
     setOutcome(result)
@@ -574,8 +713,8 @@ function LogFindPage() {
         cache={cache}
         cacheId={cacheId}
         userId={detail.userId}
-        earnedPoints={outcome.points}
-        totalPoints={totalPoints}
+        earned={outcome.earned}
+        standing={outcome.standing}
       />
     )
   } else if (kind === 'signed-out') {

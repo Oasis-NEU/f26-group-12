@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { loadAccountSummary } from '../components/accountData.js'
 import { loadCacheDetails, loadUserFind } from '../pages/cacheDetailData.js'
+import { STANDING_LIMIT, loadLeaderboard, standingAfterFind } from './leaderboard.js'
 import { supabase } from './supabaseClient.js'
 
 // Everything the "Log a find" page loads, in one hook, reusing the queries
@@ -9,8 +9,8 @@ import { supabase } from './supabaseClient.js'
 //   - who’s signed in (signed out, the page opens the login dialog)
 //   - the cache (its name, difficulty, whether it's still active, its hider)
 //   - whether this person has already logged it
-// plus loadPoints(), their points total after a find (for "You now have N
-// points").
+// plus loadStanding(earned), where a find just left them on the
+// leaderboard (for "Find logged!").
 //
 // A "hook" is a function starting with "use" that a component calls to get
 // state that updates over time.
@@ -72,11 +72,13 @@ export function useLogFind(cacheId) {
     existingFind: current?.find ?? null,
     isHider: Boolean(userId && current?.cache?.created_by === userId),
     retry: () => setRetryCount((count) => count + 1),
-    // Their points after logging (the points stored on all their finds,
-    // added up). null if it couldn't load; the page just leaves it out.
-    loadPoints: () =>
-      loadAccountSummary(supabase, userId).then(
-        (summary) => summary.points,
+    // Where the find just left them on the leaderboard (see
+    // standingAfterFind in leaderboard.js), from the leaderboard function:
+    // totals only, never anyone's finds. null if it couldn't load; the page
+    // then leaves the board out.
+    loadStanding: (earned) =>
+      loadLeaderboard(supabase, STANDING_LIMIT).then(
+        (board) => standingAfterFind(board, earned),
         () => null,
       ),
   }

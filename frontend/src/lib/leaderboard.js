@@ -75,3 +75,72 @@ export function findsLabel(finds) {
 export function pointsUnit(points) {
   return points === 1 ? { short: 'pt', spoken: 'point' } : { short: 'pts', spoken: 'points' }
 }
+
+// "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "112th".
+export function ordinal(n) {
+  const tens = n % 100
+  if (tens >= 11 && tens <= 13) return `${n}th`
+  return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`
+}
+
+// How much of the board "Find logged!" loads to find your place: the
+// function's most (100), so the people around you are almost always in it.
+export const STANDING_LIMIT = 100
+
+// How many rows the "Find logged!" slice shows: you, the person just above
+// you, and the people under you (often the ones you just passed).
+export const STANDING_ROWS = 4
+
+// Where a find just left you, from the board loaded after it (see
+// loadLeaderboard) and the points it earned. Returns null if your row isn't
+// there (the board can't have caught up yet). Otherwise:
+//   rows        up to STANDING_ROWS rows around yours, best first, each a
+//               person plus passed: true on people you just went past
+//   me          your row
+//   fromRank    your place before this find, or null when it's your first
+//               find or it can't be told (someone ahead of your old score
+//               is off the loaded list)
+//   fromPoints  your points before this find
+//   isNew       true on your first find (you weren't on the board before)
+// Your old place is worked out, not stored: your points before the find,
+// then 1 + how many people had more than that (people tied share a place,
+// as on the board).
+export function standingAfterFind(board, earned, size = STANDING_ROWS) {
+  const list = board?.rows ?? []
+  const index = list.findIndex((person) => person.isMe)
+  const me = index >= 0 ? list[index] : (board?.ownRowBelow ?? null)
+  if (!me) return null
+
+  const fromPoints = Math.max(0, me.points - earned)
+  const isNew = me.finds <= 1 || fromPoints === 0
+  const others = list.filter((person) => !person.isMe)
+  // Everyone who was ahead of you is in the list when it's the whole board
+  // (shorter than the limit) or its last row had no more than your old score.
+  const complete =
+    index >= 0 && (list.length < STANDING_LIMIT || (list.at(-1)?.points ?? 0) <= fromPoints)
+  const fromRank =
+    !isNew && complete ? 1 + others.filter((person) => person.points > fromPoints).length : null
+
+  // Outside the loaded list, you're shown on your own.
+  if (index < 0) return { rows: [{ ...me, passed: false }], me, fromRank: null, fromPoints, isNew }
+
+  // One row above yours when there is one, then fill down (or up, near the
+  // bottom of the board).
+  let start = Math.max(0, index - 1)
+  const end = Math.min(list.length, start + size)
+  start = Math.max(0, end - size)
+  const rows = list.slice(start, end).map((person) => ({
+    ...person,
+    passed: !person.isMe && !isNew && person.points > fromPoints && person.points < me.points,
+  }))
+  return { rows, me, fromRank, fromPoints, isNew }
+}
+
+// The sentence screen readers hear after "Find logged!": "You’re 4th on the
+// leaderboard, up from 6th.", "You’re on the leaderboard now, in 12th.", or
+// just "You’re 4th on the leaderboard."
+export function standingLine({ me, fromRank, isNew }) {
+  if (isNew) return `You’re on the leaderboard now, in ${ordinal(me.rank)}.`
+  if (fromRank && fromRank > me.rank) return `You’re ${ordinal(me.rank)} on the leaderboard, up from ${ordinal(fromRank)}.`
+  return `You’re ${ordinal(me.rank)} on the leaderboard.`
+}
