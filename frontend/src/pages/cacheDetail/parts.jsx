@@ -300,18 +300,25 @@ export function FindHelp({ signedIn, className = '' }) {
 // The database only lets a cache's own hider read it once it's taken down,
 // so in practice the hider is who sees this: they get their own wording and
 // the Edit link. The general wording stays for anyone else who might.
-export function TakenDownNotice({ cacheId, isHider = false, className = '' }) {
+// placed: false for the hider's own cache that has a slip but no spot yet
+// (Hide a cache step 1), which isn't taken down, just not placed. Only its
+// hider can open it (RLS), so finders never see that wording.
+export function TakenDownNotice({ cacheId, isHider = false, placed = true, className = '' }) {
   const box = `rounded-2xl border border-border-subtle bg-bg-surface p-4 text-body text-text-primary contrast-more:border-border-input ${className}`
   if (isHider) {
     return (
       <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${box}`}>
-        <p>You took this cache down, so finders can’t see it or log it.</p>
+        <p>
+          {placed
+            ? 'You took this cache down, so finders can’t see it or log it.'
+            : 'This cache isn’t on the map yet, so finders can’t see it.'}
+        </p>
         {/* Padding makes the tap area 44px tall; negative margins keep the row's height. */}
         <Link
-          to={`/caches/${cacheId}/edit`}
+          to={placed ? `/caches/${cacheId}/edit` : `/caches/${cacheId}/place`}
           className={`-mx-2 -my-3 rounded-lg px-2 py-3 text-label text-text-primary underline underline-offset-4 ${FOCUS_RING}`}
         >
-          Edit cache
+          {placed ? 'Edit cache' : 'Place it'}
         </Link>
       </div>
     )

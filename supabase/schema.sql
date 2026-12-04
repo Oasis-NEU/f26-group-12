@@ -21,8 +21,9 @@ CREATE TABLE public.caches (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   title text NOT NULL,
   description text,
-  latitude double precision NOT NULL,
-  longitude double precision NOT NULL,
+  -- Empty only while the cache isn't placed yet (placed_has_spot below).
+  latitude double precision,
+  longitude double precision,
   location_name text,
   difficulty smallint NOT NULL DEFAULT '1'::smallint,
   image text,
@@ -32,6 +33,10 @@ CREATE TABLE public.caches (
   -- caches_keep_active_listed trigger below sets it back to false whenever
   -- is_active is true). From 2026-12-03_my-caches-remove-from-list.sql.
   archived boolean NOT NULL DEFAULT false,
+  -- When it was put on the map; NULL while it's saved with its slip but
+  -- not placed yet (start_cache, then place_cache). From
+  -- 2026-12-03_split-hide-cache.sql.
+  placed_at timestamp with time zone DEFAULT now(),
   CONSTRAINT caches_pkey PRIMARY KEY (id),
   CONSTRAINT difficulty_range CHECK (difficulty >= 1 AND difficulty <= 5),
   -- Length and coordinate limits, from 2026-12-02_data-fixes.sql (added NOT
@@ -40,6 +45,9 @@ CREATE TABLE public.caches (
   CONSTRAINT description_length CHECK (char_length(description) <= 500),
   CONSTRAINT location_name_length CHECK (char_length(location_name) <= 80),
   CONSTRAINT real_coordinates CHECK (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180),
+  -- A placed cache has a spot; a cache that isn't placed can't be on the map.
+  CONSTRAINT placed_has_spot CHECK (placed_at IS NULL OR (latitude IS NOT NULL AND longitude IS NOT NULL)),
+  CONSTRAINT unplaced_not_on_map CHECK (placed_at IS NOT NULL OR NOT is_active),
   -- A photo's path in the cache-photos bucket ("<user id>/<photo
   -- id>.jpg"), or a photo that ships with the site; never a link. From
   -- 2026-12-03_cache-photos.sql, with the caches_image_check trigger below.
@@ -177,6 +185,21 @@ CREATE TRIGGER on_auth_user_created
 --   cache per hour (kept in find_attempts). Stores points on the find.
 -- (Current versions: log_find in supabase/changes/2026-12-02_data-fixes.sql,
 -- create_cache in supabase/changes/2026-12-03_cache-photos.sql.)
+--
+-- Full code: supabase/changes/2026-12-03_split-hide-cache.sql
+-- Hide a cache in two steps. Both SECURITY DEFINER, empty search_path;
+-- execute revoked from PUBLIC and anon, granted to authenticated.
+-- public.start_cache(p_title text, p_difficulty smallint DEFAULT 1,
+--   p_description text DEFAULT NULL, p_hints text[] DEFAULT '{}',
+--   p_secret_code text DEFAULT NULL) RETURNS json  -- {cache_id, secret_code}
+--   Step 1 ("Get your slip"): the cache with no spot, off the map
+--   (placed_at NULL, is_active false). Shares create_cache's 10-a-day limit.
+-- public.place_cache(p_cache_id uuid, p_latitude double precision,
+--   p_longitude double precision, p_location_name text DEFAULT NULL,
+--   p_image text DEFAULT NULL) RETURNS void
+--   Step 2 ("Place it"): one of your own unplaced caches gets its spot,
+--   place name and (optionally) photo, placed_at = now(), is_active =
+--   true. Raises 'Nothing was placed.' if it isn't yours or is placed.
 --
 -- Full code: supabase/changes/2026-12-02_data-fixes.sql
 -- public.my_cache_stats()

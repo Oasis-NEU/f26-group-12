@@ -10,13 +10,19 @@ import LoginRequired from '../components/login/LoginRequired.jsx'
 import RatingSummary from '../components/RatingSummary.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { useMyCaches } from '../lib/useMyCaches.js'
-import { cacheFigures, describeCachePlace, groupMyCaches, listErrorKind } from './myCachesData.js'
+import { cacheFigures, describeCachePlace, groupMyCaches, isPlaced, listErrorKind } from './myCachesData.js'
 
 // My caches: /my-caches. Started from the Figma section "My caches ·
 // /my-caches", redesigned 2026-12-03 (see DESIGN.md).
 //
 // The caches you've hidden, grouped by where they stand instead of a pill
 // on every row:
+//   Ready to place  saved with a slip on Hide a cache, but no spot yet (so
+//                not on the map). Each with "Place it" (Place your cache,
+//                /caches/:cacheId/place), "Print slip" and a quiet "Remove
+//                from list" (for one that won't be placed; it goes to the
+//                removed ones, like a taken-down cache). Only shown when
+//                there are some.
 //   On the map   each with "Edit" and "Print slip" (the same slip as "Cache
 //                hidden!": CacheSlip). The secret code is loaded only when
 //                "Print slip" is pressed, from cache_secrets (only the
@@ -118,12 +124,13 @@ function RowError({ id, error }) {
 }
 
 // A cache's name and the line under it (its place and the day it was
-// added). Taken-down names are in Text Secondary.
+// added). Taken-down names are in Text Secondary (not ready-to-place ones:
+// those aren't down, just not placed yet).
 function CacheName({ cache, children }) {
   const place = describeCachePlace(cache)
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <h3 className={`wrap-break-word text-body-strong ${cache.is_active ? 'text-text-primary' : 'text-text-secondary'}`}>
+      <h3 className={`wrap-break-word text-body-strong ${cache.is_active || !isPlaced(cache) ? 'text-text-primary' : 'text-text-secondary'}`}>
         {cache.title}
       </h3>
       {place && <p className="mt-0.5 text-small text-text-secondary">{place}</p>}
@@ -203,6 +210,53 @@ function ActiveRow({ cache, slip, onPrint }) {
   )
 }
 
+// A cache with a slip but no spot yet. No figures: nobody can find it
+// until it's placed. slip: as on ActiveRow; change: as on DownRow (one
+// that won't be placed can be removed from the list, like a taken-down
+// one, so it stops waiting).
+function ReadyRow({ cache, slip, onPrint, change, onRemove }) {
+  const errorId = `print-error-${cache.id}`
+  const listErrorId = `list-error-${cache.id}`
+  const removing = change?.status === 'saving'
+  const listError = listErrorText(change)
+  return (
+    <li className={`${ROW} ${FADE_IN}`}>
+      <CacheName cache={cache}>
+        <RowError id={errorId} error={slip === 'error' ? 'Couldn’t get the code to print. Check your connection and try again.' : null} />
+        <RowError id={listErrorId} error={listError} />
+      </CacheName>
+      <RowActions>
+        <Button to={`/caches/${cache.id}/place`} variant="secondary" className="sm:w-24">
+          Place it<span className="sr-only"> {cache.title}</span>
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => onPrint(cache)}
+          aria-disabled={slip === 'loading' || undefined}
+          aria-describedby={slip === 'error' ? errorId : undefined}
+          className="min-w-0 aria-disabled:cursor-wait max-sm:whitespace-normal max-sm:px-3 max-sm:text-center sm:w-40"
+        >
+          {slip === 'loading' ? 'Getting the code…' : 'Print slip'}
+          <span className="sr-only"> for {cache.title}</span>
+        </Button>
+        {/* Quiet, after the two that move it on. On phones it takes its own
+            line under them. */}
+        <button
+          id={removeButtonId(cache.id)}
+          type="button"
+          onClick={() => !removing && onRemove(cache)}
+          aria-disabled={removing || undefined}
+          aria-describedby={listError ? listErrorId : undefined}
+          className={`${QUIET_BUTTON} col-span-2 min-w-0 sm:w-40`}
+        >
+          {removing ? 'Removing…' : 'Remove from list'}
+          <span className="sr-only"> {cache.title}</span>
+        </button>
+      </RowActions>
+    </li>
+  )
+}
+
 // A taken-down cache still on the list. change: this cache's list change
 // in progress or failed ({ action, status }), or undefined.
 function DownRow({ cache, change, onRemove }) {
@@ -277,7 +331,9 @@ function RemovedRow({ cache, change, restored, onPutBack }) {
       <li className={`px-4 py-4 lg:px-5 ${FADE_IN}`}>
         <p id={restoredLineId(cache.id)} tabIndex={-1} className="-mx-1 flex items-start gap-2 rounded-lg px-1 text-small text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2">
           <Check aria-hidden="true" size={18} strokeWidth={2.5} className="mt-px shrink-0" />
-          <span className="min-w-0 wrap-break-word">“{cache.title}” is back in your list, under Taken down.</span>
+          <span className="min-w-0 wrap-break-word">
+            “{cache.title}” is back in your list, under {isPlaced(cache) ? 'Taken down' : 'Ready to place'}.
+          </span>
         </p>
       </li>
     )
@@ -287,7 +343,7 @@ function RemovedRow({ cache, change, restored, onPutBack }) {
       <CacheName cache={cache}>
         <RowError id={errorId} error={error} />
       </CacheName>
-      <CacheFigures cache={cache} />
+      {isPlaced(cache) && <CacheFigures cache={cache} />}
       <RowActions>
         <EditButton cache={cache} />
         <button
@@ -349,7 +405,7 @@ function EmptyList() {
   )
 }
 
-// The three groups. Kept apart from the page so the page reads as states.
+// The groups. Kept apart from the page so the page reads as states.
 function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored, onRemove, onUndo, onPutBack }) {
   const [showRemoved, setShowRemoved] = useState(false)
   const { active, removed } = groupMyCaches(caches)
@@ -358,15 +414,46 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
   // page loads again, so each cache is in one place and the counts match
   // what's shown. Ones put back keep their place under the removed ones (as
   // "back in your list"), so nothing jumps.
-  const down = caches.filter((cache) => !cache.is_active && (!cache.archived || justRemoved.has(cache.id)))
+  const placed = caches.filter(isPlaced)
+  const ready = caches.filter((cache) => !isPlaced(cache) && (!cache.archived || justRemoved.has(cache.id)))
+  const down = placed.filter((cache) => !cache.is_active && (!cache.archived || justRemoved.has(cache.id)))
   const removedShown = caches.filter(
     (cache) => !cache.is_active && ((cache.archived && !justRemoved.has(cache.id)) || restored.has(cache.id)),
   )
+  const readyCount = ready.filter((cache) => !cache.archived).length
   const downCount = down.filter((cache) => !cache.archived).length
   const removedCount = removed.filter((cache) => !justRemoved.has(cache.id)).length
 
   return (
     <div className="flex flex-col gap-8 lg:gap-10">
+      {/* First, as it's the one with something left to do. */}
+      {ready.length > 0 && (
+        <section aria-labelledby="ready-to-place" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <GroupHeading id="ready-to-place" title="Ready to place" count={readyCount} />
+            <p className="text-small text-text-secondary">
+              These have a slip but aren’t on the map yet. Place each one when you’re at the spot.
+            </p>
+          </div>
+          <ul className={`${CARD} ${DIVIDED}`}>
+            {ready.map((cache) =>
+              cache.archived ? (
+                <RemovedLine key={cache.id} cache={cache} change={changes[cache.id]} onUndo={onUndo} />
+              ) : (
+                <ReadyRow
+                  key={cache.id}
+                  cache={cache}
+                  slip={printing.cacheId === cache.id ? printing.status : 'idle'}
+                  onPrint={onPrint}
+                  change={changes[cache.id]}
+                  onRemove={onRemove}
+                />
+              ),
+            )}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="on-the-map" className="flex flex-col gap-3">
         <GroupHeading id="on-the-map" title="On the map" count={active.length} />
         {active.length > 0 ? (
@@ -434,7 +521,7 @@ function CacheGroups({ caches, printing, onPrint, changes, justRemoved, restored
           {showRemoved && (
             <div id="removed-caches" className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
               <p className="text-small text-text-secondary">
-                Taken down and removed from your list. Put one back in the list, or edit it to put it back on the map.
+                Removed from your list, and not on the map. Put one back in the list, or edit it.
               </p>
               <ul className={`${CARD} ${DIVIDED}`}>
                 {removedShown.map((cache) => (

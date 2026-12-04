@@ -6,8 +6,10 @@ import { findDateText } from '../lib/profile.js'
 
 // Never select secret_code here: this list doesn't need it. archived: the
 // hider removed this taken-down cache from their list
-// (supabase/changes/2026-12-03_my-caches-remove-from-list.sql).
-const MY_CACHE_COLUMNS = 'id,title,location_name,is_active,archived,created_at'
+// (supabase/changes/2026-12-03_my-caches-remove-from-list.sql). placed_at:
+// null while it has a slip but no spot yet
+// (supabase/changes/2026-12-03_split-hide-cache.sql).
+const MY_CACHE_COLUMNS = 'id,title,location_name,is_active,archived,placed_at,created_at'
 
 // Each cache gets its find totals from the my_cache_stats database function
 // (supabase/changes/2026-12-02_data-fixes.sql): how many people found it
@@ -92,15 +94,25 @@ export function cacheFigures(cache) {
   }
 }
 
-// Splits the list into what the page shows: on the map, taken down, and
-// taken down and removed from the list. Each keeps the order it came in
-// (newest first).
+// Splits the list into what the page shows: ready to place (a slip but no
+// spot yet), on the map, taken down, and taken down and removed from the
+// list. Each keeps the order it came in (newest first).
 export function groupMyCaches(caches) {
+  const placed = caches.filter(isPlaced)
   return {
-    active: caches.filter((cache) => cache.is_active),
-    down: caches.filter((cache) => !cache.is_active && !cache.archived),
+    ready: caches.filter((cache) => !isPlaced(cache) && !cache.archived),
+    active: placed.filter((cache) => cache.is_active),
+    down: placed.filter((cache) => !cache.is_active && !cache.archived),
+    // Removed from the list: taken-down caches, and ready-to-place ones
+    // that won't be placed.
     removed: caches.filter((cache) => !cache.is_active && cache.archived),
   }
+}
+
+// A cache has been put on the map at least once (Place your cache). One
+// that hasn't is "Ready to place": saved with its slip, but no spot yet.
+export function isPlaced(cache) {
+  return cache.placed_at != null
 }
 
 // Why a list change failed: 'network' when HuskyCache couldn't be reached,

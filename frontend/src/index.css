@@ -115,6 +115,11 @@
   --text-code--font-weight: 700;
   --text-code--letter-spacing: 3px;
 
+  --text-code-large: 2rem; /* 32px, the code on "Your slip is ready", read off the screen */
+  --text-code-large--line-height: 2.75rem; /* 44px */
+  --text-code-large--font-weight: 700;
+  --text-code-large--letter-spacing: 4px;
+
   --text-tag: 0.75rem; /* 12px, small pills like "Found by you" */
   --text-tag--line-height: 1rem; /* 16px */
   --text-tag--font-weight: 700;
@@ -150,6 +155,7 @@
 @utility text-small { font-family: var(--font-sans); }
 @utility text-action { font-family: var(--font-sans); }
 @utility text-code { font-family: var(--font-mono); }
+@utility text-code-large { font-family: var(--font-mono); }
 @utility text-tag { font-family: var(--font-sans); }
 @utility text-wordmark { font-family: var(--font-display); }
 

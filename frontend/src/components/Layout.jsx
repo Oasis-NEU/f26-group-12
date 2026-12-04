@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 import { FOCUS_RING } from './focusRing.js'
-import { isCacheDetailPath, isCacheEditPath, isLogFindPath } from './layoutRoutes.js'
+import { isCacheDetailPath, isCacheEditPath, isCachePlacePath, isLogFindPath } from './layoutRoutes.js'
 import SiteHeader from './SiteHeader.jsx'
 
 function Layout() {
@@ -20,6 +20,7 @@ function Layout() {
     isHideCachePage ||
     isCacheDetailPage ||
     isCacheEditPath(pathname) ||
+    isCachePlacePath(pathname) ||
     pathname === '/my-caches' ||
     pathname === '/journal' ||
     pathname === '/leaderboard' ||
@@ -35,6 +36,7 @@ function Layout() {
     isLogFindPage ||
     isHideCachePage ||
     isCacheEditPath(pathname) ||
+    isCachePlacePath(pathname) ||
     pathname === '/my-caches' ||
     pathname === '/journal' ||
     pathname === '/leaderboard' ||

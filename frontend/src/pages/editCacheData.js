@@ -4,8 +4,10 @@ import { MAX_HINTS } from '../lib/hideCache.js'
 // can be tested without React. useEditCache (src/lib) decides when to run
 // them.
 
+// placed_at: null while the cache has a slip but no spot yet (Edit cache
+// sends those to Place your cache instead).
 const EDIT_CACHE_COLUMNS =
-  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,created_by'
+  'id,title,description,location_name,difficulty,image,latitude,longitude,is_active,placed_at,created_by'
 
 export async function loadCacheForEdit(supabase, cacheId) {
   const { data: cache, error } = await supabase
@@ -51,8 +53,10 @@ export async function loadCacheForEdit(supabase, cacheId) {
 }
 
 // Turns what's in the form into the row we save. Returns { errors } when
-// something needs fixing, otherwise { values }.
-export function prepareCacheEdits(form) {
+// something needs fixing, otherwise { values }. placed: false for a cache
+// that has a slip but no spot yet (Hide a cache step 1): it has no pin to
+// check, and its spot is saved empty (Place your cache sets it).
+export function prepareCacheEdits(form, { placed = true } = {}) {
   const errors = {}
   const title = form.title.trim()
   const difficulty = Number(form.difficulty)
@@ -64,7 +68,7 @@ export function prepareCacheEdits(form) {
   if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 5) {
     errors.difficulty = 'Pick a difficulty from 1 to 5.'
   }
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+  if (placed && (!Number.isFinite(lat) || !Number.isFinite(lng))) {
     errors.position = 'Place the pin on the map.'
   }
 
@@ -79,8 +83,8 @@ export function prepareCacheEdits(form) {
       description: form.description.trim() || null,
       location_name: form.locationName.trim() || null,
       difficulty,
-      latitude: lat,
-      longitude: lng,
+      latitude: placed ? lat : null,
+      longitude: placed ? lng : null,
     },
     // Blank hints are dropped and the rest renumbered 1, 2, 3 in order.
     hints: form.hints.map((hint) => hint.trim()).filter(Boolean).slice(0, MAX_HINTS),

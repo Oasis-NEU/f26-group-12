@@ -58,7 +58,7 @@ test('cache detail query selects only safe fields', async () => {
   assert.deepEqual(await loadCacheDetails(client, 'cache-1'), cache)
   assert.deepEqual(calls, [
     ['from', 'caches'],
-    ['select', 'id,title,description,location_name,difficulty,image,is_active,created_by,latitude,longitude'],
+    ['select', 'id,title,description,location_name,difficulty,image,is_active,placed_at,created_by,latitude,longitude'],
     ['eq', 'id', 'cache-1'],
     ['maybeSingle'],
   ])
