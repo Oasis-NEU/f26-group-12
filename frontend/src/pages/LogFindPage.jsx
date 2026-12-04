@@ -323,12 +323,24 @@ function earnedPoints(points, difficulty) {
   return Math.min(5, Math.max(1, Math.round(Number(points ?? difficulty)) || 1))
 }
 
-// The count on your row: your old place and points turn into the new ones,
-// once, starting as the board finishes rising in (COUNT_DELAY_MS) and
-// slowing as it lands (COUNT_MS, an ease-out like the theme's). With
-// reduced motion on it starts at the new number.
-const COUNT_DELAY_MS = 300
-const COUNT_MS = 600
+// The climb, once, after the board has risen in and held still a moment
+// in the old order (CLIMB_DELAY_MS): your row moves up from where you
+// were, past the people you just passed, who each step down one row, while
+// its rank and points count to the new ones (CountUp). It's movement on
+// screen, not something appearing, so it eases in and out (easeInOutQuart,
+// in CSS and in the count alike) rather than the theme's ease-out. With
+// reduced motion on there's no climb and no count: the board shows the new
+// order and numbers.
+const CLIMB_DELAY_MS = 500
+const CLIMB_MS = 400
+// The rows' climb in CSS: each row starts --slots rows away (a row is
+// 100% of its own height plus the list's 8px gap) and moves to its place.
+const CLIMB =
+  'motion-safe:transition-[translate] motion-safe:duration-400 motion-safe:delay-500 motion-safe:ease-[cubic-bezier(0.77,0,0.175,1)] motion-safe:starting:[translate:0_calc(var(--slots)*(100%_+_0.5rem))]'
+
+function easeInOutQuart(t) {
+  return t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2
+}
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -342,8 +354,8 @@ function CountUp({ from, to }) {
     let start
     function tick(now) {
       start ??= now
-      const t = Math.min(1, Math.max(0, (now - start - COUNT_DELAY_MS) / COUNT_MS))
-      setValue(Math.round(from + (to - from) * (1 - (1 - t) ** 4)))
+      const t = Math.min(1, Math.max(0, (now - start - CLIMB_DELAY_MS) / CLIMB_MS))
+      setValue(Math.round(from + (to - from) * easeInOutQuart(t)))
       if (t < 1) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -364,8 +376,10 @@ const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
 // (the same white row, and your row's Subtle fill with its 2px ink edge and
 // "(you)"), minus the avatar: the column is narrow, so names get the room.
 // Under each name: how you moved ("Up from 6th", "New on the board"), "You
-// passed them" on people you just went past, or their finds.
-function StandingRow({ person, standing }) {
+// passed them" on people you just went past, or their finds. slots: how
+// many rows away it starts for the climb (yours: the people you passed,
+// below; theirs: -1, one row up; 0 for everyone else).
+function StandingRow({ person, standing, slots }) {
   const you = person.isMe
   const unit = pointsUnit(person.points)
   const climbed = you && standing.fromRank && standing.fromRank > person.rank
@@ -375,13 +389,23 @@ function StandingRow({ person, standing }) {
   else if (person.passed) note = 'You passed them'
   return (
     <li
-      className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
-        you ? 'border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong' : `bg-bg-surface ${CARD_BORDER}`
+      style={slots ? { '--slots': slots } : undefined}
+      className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${slots ? CLIMB : ''} ${
+        // Yours passes over theirs, so it's drawn on top.
+        you ? 'relative z-10 border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong' : `bg-bg-surface ${CARD_BORDER}`
       }`}
     >
       <p className="min-w-8 shrink-0 text-body-strong tabular-nums">
         <span className="sr-only">Rank </span>
-        {climbed ? <CountUp from={standing.fromRank} to={person.rank} /> : person.rank}
+        {/* Yours counts up to your new place; theirs each drop one, as you
+            pass them (you were behind them, now you're ahead). */}
+        {climbed ? (
+          <CountUp from={standing.fromRank} to={person.rank} />
+        ) : person.passed ? (
+          <CountUp from={person.rank - 1} to={person.rank} />
+        ) : (
+          person.rank
+        )}
       </p>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex min-w-0 gap-1 text-body-strong">
@@ -409,6 +433,9 @@ function StandingRow({ person, standing }) {
 // passed, not only a number. Without the board (it didn't load in time, or
 // your row isn't on it yet) it's just the first part.
 function PointsEarned({ earned, standing }) {
+  // The people you passed sit right under you, so your row starts that
+  // many rows down.
+  const passed = standing?.rows.filter((person) => person.passed).length ?? 0
   return (
     <div className={`flex w-full flex-col gap-3 ${RISE_IN}`}>
       <div id="find-logged-points" className="flex flex-col items-center gap-1">
@@ -429,7 +456,12 @@ function PointsEarned({ earned, standing }) {
       {standing && (
         <ol aria-label="The leaderboard around you" className="flex flex-col gap-2 text-left">
           {standing.rows.map((person) => (
-            <StandingRow key={person.username} person={person} standing={standing} />
+            <StandingRow
+              key={person.username}
+              person={person}
+              standing={standing}
+              slots={person.isMe ? passed : person.passed ? -1 : 0}
+            />
           ))}
         </ol>
       )}
@@ -456,8 +488,8 @@ function PointsEarned({ earned, standing }) {
 // happens), kept inside its motion rules: the found pin grows in from 90%
 // (250ms), then the points and the journal box rise 4px (200ms, starting
 // 100ms in), all done by about 300ms, on the shared ease-out; then your
-// row on the board counts from your old place and points to the new ones
-// (600ms, see CountUp). starting: is the style each part animates from
+// row on the board climbs from where you were, past the people you passed,
+// counting to its new place and points (400ms from 500ms, see CLIMB). starting: is the style each part animates from
 // (CSS @starting-style). With reduced motion on, they only fade in and the
 // numbers don't count.
 const RISE_IN =
