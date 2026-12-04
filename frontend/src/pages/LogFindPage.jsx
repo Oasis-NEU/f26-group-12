@@ -382,8 +382,8 @@ function CountUp({ from, to }) {
   // Screen readers get the new number only, never the count.
   return (
     <>
-        <span aria-hidden="true">{value}</span>
-        <span className="sr-only">{to}</span>
+      <span aria-hidden="true">{value}</span>
+      <span className="sr-only">{to}</span>
     </>
   )
 }
@@ -409,7 +409,9 @@ function StandingRow({ person, standing }) {
   if (joined) news = person.finds === 1 ? 'Your first find!' : 'New on the board'
   else if (climbed) news = `Up from ${ordinal(standing.fromRank)}`
   else if (person.passed) news = 'You passed them'
-  const note = landed ? news : findsLabel(person.finds)
+  // Before it lands the board is the old one, so your row shows your finds
+  // before this one.
+  const note = landed ? news : findsLabel(you ? person.finds - 1 : person.finds)
   // Your news is in ink; everyone else's is secondary.
   const ink = landed && (climbed || joined)
   return (
@@ -519,9 +521,9 @@ function PointsEarned({ earned, standing }) {
 // (250ms), then the points and the journal box rise 4px (200ms, starting
 // 100ms in), all done by about 300ms, on the shared ease-out; then your
 // row on the board climbs from where you were, past the people you passed,
-// counting to its new place and points (400ms from 500ms, see CLIMB). starting: is the style each part animates from
-// (CSS @starting-style). With reduced motion on, they only fade in and the
-// numbers don't count.
+// counting to its new place and points (400ms from 500ms, see CLIMB).
+// starting: is the style each part animates from (CSS @starting-style).
+// With reduced motion on, they only fade in and the numbers don't count.
 const RISE_IN =
   'transition-[opacity,translate] delay-100 duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0'
 
@@ -545,40 +547,40 @@ function FindLogged({ cache, cacheId, userId, earned, standing }) {
 
   return (
     <>
-    <div className={`${COLUMN} flex flex-col items-center gap-4 text-center`}>
-      <FoundPin />
-      {/* Focus lands here; screen readers then also hear the place and points. */}
-      <Heading className="text-display text-text-primary" describedBy="find-logged-place find-logged-points find-logged-rank">
-        Find logged!
-      </Heading>
-      <div id="find-logged-place" className="flex flex-col items-center gap-1">
-        <p className="wrap-break-word text-title text-text-primary">{cache.title}</p>
-        <p className="text-label text-found">Found by you on {foundOn}</p>
+      <div className={`${COLUMN} flex flex-col items-center gap-4 text-center`}>
+        <FoundPin />
+        {/* Focus lands here; screen readers then also hear the place and points. */}
+        <Heading className="text-display text-text-primary" describedBy="find-logged-place find-logged-points find-logged-rank">
+          Find logged!
+        </Heading>
+        <div id="find-logged-place" className="flex flex-col items-center gap-1">
+          <p className="wrap-break-word text-title text-text-primary">{cache.title}</p>
+          <p className="text-label text-found">Found by you on {foundOn}</p>
+        </div>
+        <PointsEarned earned={earned} standing={standing} />
+        <div className={`w-full ${RISE_IN}`}>
+          <JournalNotes cacheId={cacheId} userId={userId} />
+        </div>
+        <div className="flex w-full flex-col gap-3">
+          {/* Desktop: the main button sits here; phones pin it below. */}
+          <Button to="/map" fullWidth className="max-lg:hidden">
+            Back to the map
+          </Button>
+          <Button to="/journal" variant="secondary" fullWidth>
+            See your journal
+          </Button>
+        </div>
       </div>
-      <PointsEarned earned={earned} standing={standing} />
-      <div className={`w-full ${RISE_IN}`}>
-        <JournalNotes cacheId={cacheId} userId={userId} />
+      {/* Phones: "Back to the map" is pinned to the bottom of the screen, in
+          reach of a thumb, like "Log find" was: the next cache is the point,
+          and the board and the journal box push the end of the page down. */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-border-subtle bg-bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] contrast-more:border-border-input lg:hidden">
+        <div className={COLUMN}>
+          <Button to="/map" fullWidth>
+            Back to the map
+          </Button>
+        </div>
       </div>
-      <div className="flex w-full flex-col gap-3">
-        {/* Desktop: the main button sits here; phones pin it below. */}
-        <Button to="/map" fullWidth className="max-lg:hidden">
-          Back to the map
-        </Button>
-        <Button to="/journal" variant="secondary" fullWidth>
-          See your journal
-        </Button>
-      </div>
-    </div>
-    {/* Phones: "Back to the map" is pinned to the bottom of the screen, in
-        reach of a thumb, like "Log find" was: the next cache is the point,
-        and the board and the journal box push the end of the page down. */}
-    <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-border-subtle bg-bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] contrast-more:border-border-input lg:hidden">
-      <div className={COLUMN}>
-        <Button to="/map" fullWidth>
-          Back to the map
-        </Button>
-      </div>
-    </div>
     </>
   )
 }
