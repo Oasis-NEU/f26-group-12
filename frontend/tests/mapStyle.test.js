@@ -8,6 +8,7 @@ import {
   huskyStyle,
   loadMapStyle,
   MAP_COLORS,
+  CAMPUS_LAYER_ID,
   REMOVED_LAYERS,
   STATION_LAYER_ID,
 } from '../src/lib/mapStyle.js'
@@ -43,15 +44,15 @@ test('the map style mutes bright into HuskyCache colours', () => {
   const style = huskyStyle(BRIGHT)
   assert.equal(layer(style, 'background').paint['background-color'], MAP_COLORS.background)
   assert.deepEqual(layer(style, 'landuse-school').paint, { 'fill-color': '#eceee9', 'fill-opacity': 1 })
-  assert.deepEqual(layer(style, 'park').paint, { 'fill-color': '#d9e6d0', 'fill-opacity': 1 })
-  assert.equal(layer(style, 'landcover-wood').paint['fill-color'], '#d3e2c9')
-  assert.equal(layer(style, 'water').paint['fill-color'], '#c9d9e3')
+  assert.deepEqual(layer(style, 'park').paint, { 'fill-color': '#c6e1b1', 'fill-opacity': 1 })
+  assert.equal(layer(style, 'landcover-wood').paint['fill-color'], '#b4d69c')
+  assert.equal(layer(style, 'water').paint['fill-color'], '#a6cfe9')
   // Only the colour changes; the width stays.
-  assert.deepEqual(layer(style, 'waterway-river').paint, { 'line-color': '#c9d9e3', 'line-width': 2 })
-  assert.equal(layer(style, 'building').paint['fill-outline-color'], '#cdd1c9')
-  assert.equal(layer(style, 'highway-primary-casing').paint['line-color'], '#d2d6cf')
+  assert.deepEqual(layer(style, 'waterway-river').paint, { 'line-color': '#a6cfe9', 'line-width': 2 })
+  assert.equal(layer(style, 'building').paint['fill-outline-color'], '#d2c5b6')
+  assert.equal(layer(style, 'highway-primary-casing').paint['line-color'], '#d6d1c9')
   assert.deepEqual(layer(style, 'highway-primary').paint, { 'line-color': '#ffffff', 'line-width': 4 })
-  assert.equal(layer(style, 'bridge-path').paint['line-color'], '#c3c8bf')
+  assert.equal(layer(style, 'bridge-path').paint['line-color'], '#bfc5bb')
 })
 
 test('railways and road names keep bright’s look, and busy layers are removed', () => {
@@ -144,6 +145,19 @@ test('on the real bright style, T and train stations are plain ink names with no
   const position = style.layers.findIndex((item) => item.id === STATION_LAYER_ID)
   assert.equal(style.layers[position - 1].id, 'poi_r1')
   assert.equal(style.layers[position + 1].id, 'highway-name-path')
+})
+
+test('on the real bright style, university grounds get the campus tint, right after school grounds', () => {
+  const style = huskyStyle(REAL_BRIGHT)
+  const position = style.layers.findIndex((item) => item.id === CAMPUS_LAYER_ID)
+  assert.equal(style.layers[position - 1].id, 'landuse-school')
+  const campus = style.layers[position]
+  assert.equal(campus.paint['fill-color'], MAP_COLORS.campus)
+  assert.equal(campus.source, layer(style, 'landuse-school').source)
+  const tints = (properties) => featureFilter(campus.filter, 'campus').filter({ zoom: 15 }, { type: 3, properties })
+  assert.ok(tints({ class: 'university' }))
+  assert.ok(tints({ class: 'college' }))
+  assert.ok(!tints({ class: 'residential' }))
 })
 
 test('the real bright style, toned down, is still a valid MapLibre style', () => {

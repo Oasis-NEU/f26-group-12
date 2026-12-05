@@ -1,7 +1,10 @@
+import { profileIconId } from './profileIcon.js'
+
 // The leaderboard, from the leaderboard database function
 // (supabase/changes/2026-11-27_leaderboard.sql). Each person can only read
 // their own finds, so the database adds everyone's points up and returns
-// totals only: rank, username, points and number of finds. No user ids and
+// totals only: rank, username, profile icon (since
+// 2026-12-04_profile-icons.sql), points and number of finds. No user ids and
 // never which caches anyone found; is_me marks the logged-in person's row,
 // and in_top says whether a row is in the list or is your own row from
 // further down.
@@ -13,8 +16,9 @@ export const LEADERBOARD_LIMIT = 50
 export const LEADERBOARD_TIMEOUT_MS = 15000
 
 // Loads the board. Returns:
-//   rows         the top people, best first: { rank, username, points,
-//                finds, isMe }
+//   rows         the top people, best first: { rank, username, icon,
+//                points, finds, isMe } (icon: a profile icon's name, or
+//                null for initials)
 //   ownRowBelow  your own row when you're logged in, have a find, but aren't
 //                in the top (the page shows it under the list), else null
 // Throws if the function fails (for example, it hasn't been run in Supabase
@@ -53,6 +57,7 @@ function toPerson(row) {
   return {
     rank: Number(row.rank) || 0,
     username: row.username ?? '',
+    icon: profileIconId(row.avatar_icon),
     points: Number(row.points) || 0,
     finds: Number(row.finds) || 0,
     isMe: row.is_me === true,
@@ -168,4 +173,13 @@ export function standingLine({ me, fromRank, isNew }) {
   if (isNew) return `You’re on the leaderboard now, in ${ordinal(me.rank)}.`
   if (fromRank && fromRank > me.rank) return `You’re ${ordinal(me.rank)} on the leaderboard, up from ${ordinal(fromRank)}.`
   return `You’re ${ordinal(me.rank)} on the leaderboard.`
+}
+
+// The podium over the leaderboard: the top three, in the order they stand
+// (2nd, 1st, 3rd, so 1st is in the middle). A place nobody holds yet is
+// null, so the page can show it as open. rows: the board, best first.
+// Returns [{ person, place }] with place 1, 2 or 3.
+export function podiumSlots(rows) {
+  const top = (rows ?? []).slice(0, 3)
+  return [2, 1, 3].map((place) => ({ place, person: top[place - 1] ?? null }))
 }

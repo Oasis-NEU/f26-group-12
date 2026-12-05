@@ -13,7 +13,9 @@ import {
   SwitchLine,
 } from '../components/login/LoginScreens.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
+import UnofficialNote from '../components/UnofficialNote.jsx'
 import { logOut, resendConfirmation, safeNextPath } from '../lib/auth.js'
+import { readLinkError } from '../lib/emailLink.js'
 import { supabase } from '../lib/supabaseClient.js'
 
 // Log in, sign up and reset a password: /login. From the Figma section
@@ -40,9 +42,9 @@ import { supabase } from '../lib/supabaseClient.js'
 // replaces the URL instead of adding a history step, so "back" still means
 // the page before the login page.
 //
-// Phones (the base styles): the form fills the screen, with "Not a member?
-// Join now" at the bottom. Desktop (lg:): the form sits in a 448px card,
-// and that line moves inside the card, under the button, because the bottom
+// Phones (the base styles): the form fills the screen, with "New to
+// HuskyCache?" and a "Create an account" button at the bottom. Desktop (lg:): the form sits in a 448px card,
+// with a photo of campus beside it (CampusPhoto), and that line moves inside the card, under the button, because the bottom
 // of a big screen is too far away to notice. On both, the form starts a
 // fixed distance from the top, so it doesn't jump around between screens or
 // when the phone keyboard opens.
@@ -51,10 +53,39 @@ const MODES = ['login', 'code', 'signup', 'forgot', 'reset']
 
 // Supabase reports a bad or expired email link in the URL it sends people
 // back to (e.g. #error_code=otp_expired). Read it once, when the page opens.
-function readLinkError() {
-  const hash = new URLSearchParams(window.location.hash.slice(1))
-  const search = new URLSearchParams(window.location.search)
-  return hash.get('error_code') || search.get('error_code') || hash.get('error') || search.get('error') || ''
+function linkErrorHere() {
+  return readLinkError(window.location.hash, window.location.search)
+}
+
+// Desktop only: a photo of campus beside the card, so logging in starts
+// somewhere real and in colour. Phones leave it out: there the form (and
+// the keyboard) take the screen. Lazy, so phones never download it. It's
+// CC BY-SA, so it's credited under it, with a link to its page.
+function CampusPhoto() {
+  return (
+    <figure className="hidden w-full max-w-[24rem] flex-col gap-2 lg:flex">
+      <img
+        src="/assets/centennial-common-blossoms.jpeg"
+        alt="A cherry tree in bloom over a green lawn and brick paths on Centennial Common"
+        width={720}
+        height={840}
+        loading="lazy"
+        decoding="async"
+        className="aspect-[6/7] w-full rounded-2xl bg-bg-subtle object-cover"
+      />
+      <figcaption className="text-small text-text-secondary">
+        Centennial Common in spring. Photo:{' '}
+        <a
+          href="https://commons.wikimedia.org/wiki/File:Centennial_Common_at_Northeastern_University.jpg"
+          target="_blank"
+          rel="noreferrer"
+          className={`-my-1 rounded-sm py-1 underline underline-offset-4 hover:text-text-primary ${FOCUS_RING}`}
+        >
+          CarpenterNorth, <span className="whitespace-nowrap">CC BY-SA 4.0</span><span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </figcaption>
+    </figure>
+  )
 }
 
 function LoginPage() {
@@ -71,7 +102,7 @@ function LoginPage() {
   // An expired or bad email link: 'confirm' for a sign-up confirmation link
   // (they're tagged ?link=confirm), 'other' for any other, '' for none.
   const [linkError] = useState(() => {
-    if (!readLinkError()) return ''
+    if (!linkErrorHere()) return ''
     return searchParams.get('link') === 'confirm' ? 'confirm' : 'other'
   })
   // undefined while checking, then the session or null.
@@ -164,7 +195,7 @@ function LoginPage() {
     switchTo('login')
   }
 
-  // The line that switches between screens ("Not a member? Join now").
+  // The line that switches between screens ("New to HuskyCache? Create an account").
   const line = switchPrompt(mode, { sent: Boolean(sent), hasSession: Boolean(session) })
   const switchLine = line && <SwitchLine line={line} switchTo={switchTo} />
 
@@ -222,30 +253,36 @@ function LoginPage() {
 
       {/* The page's own <main> (Layout leaves it out here), with the header outside it. */}
       <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
-        <div className="flex flex-1 flex-col px-4 pb-8 pt-10 lg:items-center lg:pb-16 lg:pt-20">
+        <div className="flex flex-1 flex-col px-4 pb-8 pt-10 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8 lg:pb-16 lg:pt-20">
           {/* Phones: the form on the page. Desktop: a 448px white card. Capped
               at 448px in between too, so it never stretches across a tablet. */}
-          <div className="mx-auto flex w-full max-w-[28rem] flex-col gap-6 lg:rounded-2xl lg:border lg:border-border-subtle lg:bg-bg-surface lg:p-8 lg:contrast-more:border-border-input">
+          <div className="mx-auto flex w-full max-w-[28rem] flex-col gap-6 lg:mx-0 lg:self-start lg:rounded-2xl lg:border lg:border-border-subtle lg:bg-bg-surface lg:p-8 lg:contrast-more:border-border-input">
             {screen && (
               <div key={screenKey} className={enter}>
                 {screen}
               </div>
             )}
             {screen && switchLine && (
-              <p key={`${screenKey}-switch`} className={`hidden text-center text-label text-text-secondary lg:block ${enter}`}>
+              <div key={`${screenKey}-switch`} className={`hidden lg:block ${enter}`}>
                 {switchLine}
-              </p>
+              </div>
             )}
+            {screen && <UnofficialNote className="hidden text-center lg:block" />}
           </div>
+          <CampusPhoto />
         </div>
         {/* Phones: the switch line sits at the bottom of the screen, as in Figma. */}
         {screen && switchLine && (
-          <p
+          <div
             key={`${screenKey}-switch-phone`}
-            className={`px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-center text-label text-text-secondary lg:hidden ${enter}`}
+            className={`mx-auto w-full max-w-[28rem] px-4 pb-4 pt-4 lg:hidden ${enter}`}
           >
             {switchLine}
-          </p>
+          </div>
+        )}
+        {/* Phones: under everything, at the very end of the page. */}
+        {screen && (
+          <UnofficialNote className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center lg:hidden" />
         )}
       </main>
     </div>

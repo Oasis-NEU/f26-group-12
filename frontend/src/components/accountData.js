@@ -1,3 +1,5 @@
+import { profileIconId, selectProfileRow } from '../lib/profileIcon.js'
+
 // Data helpers for the account menu in SiteHeader.
 
 // Tells the header when someone changes their username (on the Profile
@@ -9,14 +11,21 @@ export function announceUsername(userId, username) {
   accountChanges.dispatchEvent(new CustomEvent('username', { detail: { userId, username } }))
 }
 
-// Loads what the menu shows about the logged-in person: their username and
-// points. Points = the sum of finds.points, which each find stores when
-// it's logged (its cache's difficulty then; see PROJECT_CONTEXT.md). The
+// The same for a new profile icon (one of lib/profileIcon.js's names, or
+// null for initials). detail: { userId, icon }.
+export function announceProfileIcon(userId, icon) {
+  accountChanges.dispatchEvent(new CustomEvent('icon', { detail: { userId, icon } }))
+}
+
+// Loads what the menu shows about the logged-in person: their username,
+// profile icon (null: initials) and points. Points = the sum of
+// finds.points, which each find stores when it's logged (its cache's
+// difficulty then; see PROJECT_CONTEXT.md). The
 // leaderboard, the Journal and "Find logged!" add up the same column, so
 // they always agree, even for caches taken down since.
 export async function loadAccountSummary(supabase, userId) {
   const [profileResult, findsResult] = await Promise.all([
-    supabase.from('profiles').select('username').eq('id', userId).maybeSingle(),
+    selectProfileRow(supabase, userId, 'username'),
     supabase.from('finds').select('points').eq('finder_id', userId),
   ])
 
@@ -25,7 +34,7 @@ export async function loadAccountSummary(supabase, userId) {
 
   const points = (findsResult.data ?? []).reduce((total, find) => total + (Number(find.points) || 0), 0)
 
-  return { username: profileResult.data?.username ?? '', points }
+  return { username: profileResult.data?.username ?? '', icon: profileIconId(profileResult.data?.avatar_icon), points }
 }
 
 // The avatar shows the first two letters of the username, as in the design:

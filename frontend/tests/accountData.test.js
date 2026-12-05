@@ -24,7 +24,7 @@ function createSupabaseStub(resultsByTable) {
 
 test('loadAccountSummary adds up the points stored on each find', async () => {
   const { calls, client } = createSupabaseStub({
-    profiles: { data: { username: 'the_real_husky_hunter' }, error: null },
+    profiles: { data: { username: 'the_real_husky_hunter', avatar_icon: 'compass' }, error: null },
     finds: {
       // The third is a find of a cache taken down since: it still counts.
       data: [{ points: 3 }, { points: 1 }, { points: 2 }],
@@ -34,7 +34,8 @@ test('loadAccountSummary adds up the points stored on each find', async () => {
 
   const summary = await loadAccountSummary(client, 'user-1')
 
-  assert.deepEqual(summary, { username: 'the_real_husky_hunter', points: 6 })
+  assert.deepEqual(summary, { username: 'the_real_husky_hunter', icon: 'compass', points: 6 })
+  assert.ok(calls.some((call) => call[0] === 'select' && call[1] === 'profiles' && call[2] === 'username, avatar_icon'))
   assert.ok(calls.some((call) => call[0] === 'select' && call[1] === 'finds' && call[2] === 'points'))
   assert.ok(calls.some((call) => call[0] === 'eq' && call[1] === 'finds' && call[2] === 'finder_id'))
 })
@@ -59,6 +60,20 @@ test('formatPoints handles singular and plural', () => {
   assert.equal(formatPoints(1), '1 point')
   assert.equal(formatPoints(4), '4 points')
   assert.equal(formatPoints(0), '0 points')
+})
+
+test('announceProfileIcon tells listeners whose icon changed, and to what', async () => {
+  const { accountChanges, announceProfileIcon } = await import('../src/components/accountData.js')
+  const heard = []
+  const listener = (event) => heard.push(event.detail)
+  accountChanges.addEventListener('icon', listener)
+  announceProfileIcon('user-1', 'tent')
+  announceProfileIcon('user-1', null)
+  accountChanges.removeEventListener('icon', listener)
+  assert.deepEqual(heard, [
+    { userId: 'user-1', icon: 'tent' },
+    { userId: 'user-1', icon: null },
+  ])
 })
 
 test('announceUsername tells listeners whose username changed, and to what', async () => {

@@ -29,7 +29,7 @@ import { useLoginScreen } from './loginScreenContext.js'
 //   ForgotForm   Reset your password (we email a link)
 //   ResetForm    Set a new password (the Log in page only: the emailed link lands there)
 //   CheckEmail   "Check your email", after sign up or a reset request
-//   SwitchLine   "Not a member? Join now" and the other lines that switch screens
+//   SwitchLine   "New to HuskyCache? Create an account" and the others that switch screens
 //
 // The forms don't decide what happens after logging in. Whoever shows them
 // watches Supabase for the new login: the page goes back where people came
@@ -211,7 +211,7 @@ function EmailField({ id, email, onEmailChange, error, clearError }) {
       type="email"
       inputMode="email"
       autoComplete="username"
-      placeholder="you@northeastern.edu"
+      placeholder="name@example.com"
       value={email}
       onChange={(event) => {
         onEmailChange(event.target.value)
@@ -746,16 +746,19 @@ export function CheckEmail({ kind, email, task, onBack, onResend, onChangeEmail 
   )
 }
 
-// The line that switches between screens ("Not a member? Join now"), from
-// switchPrompt in loginFlow.js. Renders nothing when that screen has none.
+// The line that switches between screens: a small question and a
+// full-width Secondary button ("New to HuskyCache?" / "Create an account"),
+// so the way to sign up is a real button, not a link in a sentence. Never
+// red: each screen's own button is the red one. line: from switchPrompt
+// (loginFlow.js).
 export function SwitchLine({ line, switchTo }) {
   if (!line) return null
   return (
-    <>
-      {line.prompt}{' '}
-      <button type="button" onClick={() => switchTo(line.target)} className={TEXT_LINK}>
+    <div className="flex flex-col gap-2">
+      <p className="text-center text-small text-text-secondary">{line.prompt}</p>
+      <Button variant="secondary" fullWidth onClick={() => switchTo(line.target)}>
         {line.label}
-      </button>
-    </>
+      </Button>
+    </div>
   )
 }

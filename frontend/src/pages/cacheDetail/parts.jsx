@@ -70,6 +70,26 @@ export function CachePhoto({
   return <LoadedPhoto key={src} src={src} alt={`Photo of the area around ${cache.title}`} className={className} onFail={onFail} />
 }
 
+// "Photo: Edward Orde, CC BY-SA 4.0" under a site photo from Wikimedia
+// Commons (see SITE_PHOTO_CREDITS), the credit linking to its page in a new
+// tab. Small, Text Secondary, so it stays out of the way.
+export function PhotoCredit({ credit }) {
+  return (
+    <p className="text-small text-text-secondary">
+      Photo:{' '}
+      <a
+        href={credit.page}
+        target="_blank"
+        rel="noreferrer"
+        className={`-my-1 rounded-sm py-1 underline underline-offset-4 hover:text-text-primary ${FOCUS_RING}`}
+      >
+        {credit.author}, <span className="whitespace-nowrap">{credit.license}</span>
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </p>
+  )
+}
+
 // The photo itself, on the Subtle fill while it arrives. It fades in once
 // it's loaded (200ms, the shared ease-out), like card photos; one the
 // browser already has just shows. Keyed by src, so a new photo starts over.
@@ -250,6 +270,7 @@ export function DirectionsLink({ cache }) {
       href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
       target="_blank"
       rel="noopener noreferrer"
+      icon="directions"
       fullWidth
       className="lg:w-fit"
     >

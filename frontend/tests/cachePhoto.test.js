@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  SITE_PHOTO_CREDITS,
   PhotoError,
   PhotoUploadError,
   cachePhotoUrl,
@@ -9,6 +10,7 @@ import {
   fitSize,
   isStoragePhoto,
   removeCachePhoto,
+  sitePhotoCredit,
   thumbPath,
   uploadPhoto,
 } from '../src/lib/cachePhoto.js'
@@ -164,4 +166,17 @@ test('removeCachePhoto deletes the photo and its small copy, and never throws', 
   await removeCachePhoto(client, PATH)
   await removeCachePhoto(client, '/assets/krentzman-quad.jpeg')
   assert.deepEqual(removed, [['cache-photos', [PATH, thumbPath(PATH)]]])
+})
+
+test('Commons site photos have a credit; uploads and team photos have none', () => {
+  assert.deepEqual(sitePhotoCredit('/assets/isec-bridge.jpeg'), {
+    author: 'Edward Orde',
+    license: 'CC BY-SA 4.0',
+    page: 'https://commons.wikimedia.org/wiki/File:Northeastern_ISEC_from_bridge.jpg',
+  })
+  assert.equal(sitePhotoCredit('/assets/snell-library.jpeg'), null)
+  assert.equal(sitePhotoCredit('11111111-1111-1111-1111-111111111111/22222222-2222-2222-2222-222222222222.jpg'), null)
+  assert.equal(sitePhotoCredit(null), null)
+  // Every credited photo is a path the site (and the database) accepts.
+  for (const path of Object.keys(SITE_PHOTO_CREDITS)) assert.equal(cachePhotoUrl(path), path)
 })

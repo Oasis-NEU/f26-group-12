@@ -31,15 +31,15 @@ export function loginRedirects(origin, next) {
 }
 
 // The line under a screen that switches to another one, or null:
-//   Log in                 "Not a member? Join now" (to sign up)
-//   Sign up, code, forgot  "Already a member?" / "Rather use your
+//   Log in                 "New to HuskyCache? Create an account" (to sign up)
+//   Sign up, code, forgot  "Already have an account?" / "Rather use your
 //                          password?" / "Remembered it?" + "Log in"
 //   An expired reset link  "Remembered it? Log in"
 // "Check your email" (sent) and setting a new password have none.
 export function switchPrompt(mode, { sent = false, hasSession = false } = {}) {
   if (sent) return null
-  if (mode === 'login') return { prompt: 'Not a member?', label: 'Join now', target: 'signup' }
-  if (mode === 'signup') return { prompt: 'Already a member?', label: 'Log in', target: 'login' }
+  if (mode === 'login') return { prompt: 'New to HuskyCache?', label: 'Create an account', target: 'signup' }
+  if (mode === 'signup') return { prompt: 'Already have an account?', label: 'Log in', target: 'login' }
   if (mode === 'code') return { prompt: 'Rather use your password?', label: 'Log in', target: 'login' }
   if (mode === 'forgot' || (mode === 'reset' && !hasSession)) {
     return { prompt: 'Remembered it?', label: 'Log in', target: 'login' }

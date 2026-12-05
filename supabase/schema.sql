@@ -9,11 +9,15 @@ CREATE TABLE public.profiles (
   id uuid NOT NULL,
   username text NOT NULL UNIQUE,
   avatar_url text,
+  -- The profile icon (null: initials). Added by
+  -- supabase/changes/2026-12-04_profile-icons.sql (applied 2026-12-04).
+  avatar_icon text,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT profiles_pkey PRIMARY KEY (id),
   -- Not blank, at most 30 characters (matches the sign-up form).
   -- Added by supabase/changes/2026-11-26_username-length.sql.
   CONSTRAINT username_length CHECK (btrim(username) <> '' AND char_length(username) <= 30),
+  CONSTRAINT avatar_icon_choice CHECK (avatar_icon IS NULL OR avatar_icon IN ('paw', 'compass', 'tree', 'tent', 'mountain', 'leaf', 'bird', 'binoculars')),
   CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
 CREATE TABLE public.caches (
@@ -244,10 +248,11 @@ CREATE TRIGGER on_auth_user_created
 -- anon and authenticated.
 --
 -- Full code: supabase/changes/2026-11-27_leaderboard.sql; since
--- 2026-12-02_data-fixes.sql it adds up finds.points.
+-- 2026-12-02_data-fixes.sql it adds up finds.points, and since
+-- 2026-12-04_profile-icons.sql it returns avatar_icon too.
 -- public.leaderboard(p_limit integer DEFAULT 50)
 --   RETURNS TABLE (rank integer, username text, points integer,
---   finds integer, is_me boolean, in_top boolean)
+--   finds integer, is_me boolean, in_top boolean, avatar_icon text)
 -- Points = sum of finds.points (taken-down caches still count).
 -- Ties share a rank. Top p_limit people with at least one find (1 to 100;
 -- on equal points, whoever reached the score first, then username), plus
@@ -281,11 +286,12 @@ CREATE POLICY "Users can update their own profile"
   ON public.profiles FOR UPDATE
   USING ((select auth.uid()) = id) WITH CHECK ((select auth.uid()) = id);
 -- No INSERT policy on purpose: profiles are only created by the trigger above.
--- Reading profiles, and changing only your own username (not avatar_url or
--- anything else). Restored by supabase/changes/2026-12-03_profiles-grants.sql
+-- Reading profiles, and changing only your own username and profile icon
+-- (not avatar_url or anything else; avatar_icon since
+-- 2026-12-04_profile-icons.sql). Restored by supabase/changes/2026-12-03_profiles-grants.sql
 -- after the live database lost these.
 GRANT SELECT ON public.profiles TO anon, authenticated;
-GRANT UPDATE (username) ON public.profiles TO authenticated;
+GRANT UPDATE (username, avatar_icon) ON public.profiles TO authenticated;
 
 -- caches: anyone sees active ones; creators edit their own; no insert
 -- (use create_cache) and no delete (set is_active = false instead).

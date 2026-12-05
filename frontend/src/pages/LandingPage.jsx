@@ -3,9 +3,13 @@ import { ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router'
 import Button from '../components/Button.jsx'
 import { FOCUS_RING } from '../components/focusRing.js'
+import CacheCard from '../components/CacheCard.jsx'
 import { LogoMark } from '../components/Logo.jsx'
 import MapPin from '../components/MapPin.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
+import { cachePhotoUrl } from '../lib/cachePhoto.js'
+import { placeName } from '../lib/cacheSearch.js'
+import { useLandingCaches } from '../lib/useLandingCaches.js'
 import { contourRing } from './cacheDetail/contours.js'
 
 // The landing page, the home page: /
@@ -15,8 +19,10 @@ import { contourRing } from './cacheDetail/contours.js'
 // It's the first thing a newcomer sees, so it has more presence than the
 // app's own screens: a short line saying what HuskyCache is, a big headline,
 // a campus photo, and the two things you can do (find a cache, hide one).
-// Then "How it works" in three steps, and a small footer. It loads no data:
-// everything on it is written here, so it never waits on Supabase.
+// Then "How it works" in three steps, the newest caches on the map ("Caches
+// to find", loaded after the page; left out if they can't load, so the page
+// never waits on Supabase), a dark "Hide one of your own" band with the
+// printed slip over a campus photo, and a small footer.
 //
 // Phones (the base styles): one column, the photo under the buttons, and
 // the steps as a list joined by a dashed trail that ends at a red pin, like
@@ -276,6 +282,132 @@ function HowItWorks() {
   )
 }
 
+// "Caches to find": the newest caches on the map, as the map's own cards,
+// so the page shows real caches rather than describing them. Three across
+// on desktop, stacked on phones, then "See all N on the map" (Secondary:
+// the hero's "Find a cache" stays the one red button). It appears once the
+// caches have loaded (it's below the first screen, so nothing jumps under
+// the reader), fading in (200ms, opacity only); with none, or if they
+// can't load, the section is left out.
+const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
+
+function CachesToFind() {
+  const { caches, total, loaded } = useLandingCaches()
+  if (!loaded || caches.length === 0) return null
+  return (
+    <section aria-labelledby="caches-to-find-heading" className={`flex flex-col gap-5 lg:gap-8 ${ARRIVE}`}>
+      <div className="flex flex-col gap-1">
+        <h2 id="caches-to-find-heading" className="text-title text-text-primary lg:text-display">
+          Caches to find
+        </h2>
+        <p className="text-small text-text-secondary md:text-body">The newest ones on the map, hidden by students.</p>
+      </div>
+      <ul role="list" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 lg:gap-4">
+        {caches.map((cache) => (
+          <li key={cache.id} className="flex">
+            <CacheCard
+              to={`/caches/${cache.id}`}
+              title={cache.title}
+              location={placeName(cache.location_name)}
+              difficulty={cache.difficulty}
+              image={cachePhotoUrl(cache.image, { thumb: true })}
+              rating={cache.rating}
+              className="w-full"
+            />
+          </li>
+        ))}
+      </ul>
+      {total > caches.length && (
+        <Button to="/map" variant="secondary" className="max-md:w-full md:w-fit">
+          {`See all ${total} on the map`}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+// White contour rings for the red band: the same trail-map lines as the
+// hero's, at low strength, so the band reads as part of the map.
+const BAND_RINGS = Array.from({ length: 14 }, (_, i) => contourRing(0, 0, 90 + i * 40, 2.2 + i * 0.13))
+
+// "Hide one of your own": the page's bold moment, a full-width Husky Red
+// band that turns from finding to hiding. On the left the heading, two
+// lines on what hiding takes, and "Hide a cache" (white Secondary on red;
+// it opens the login dialog for signed-out people). On the right a campus
+// photo (West Village) with an example slip laid over its corner, tilted
+// like paper dropped on the spot, so the slip, the one physical thing the
+// app makes, is what people remember. Stacked on phones, photo below.
+// Decoration (rings, tilt) never moves; the slip is labelled as an example
+// for screen readers and its parts are hidden from them.
+function HideYourOwn() {
+  return (
+    <section
+      aria-labelledby="hide-your-own-heading"
+      className="relative isolate overflow-clip bg-accent text-text-on-accent"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="-1000 -1000 2000 2000"
+        className="pointer-events-none absolute -right-[400px] top-1/2 -z-10 size-[1400px] max-w-none -translate-y-1/2 text-text-on-accent/12 [mask-image:radial-gradient(closest-side,black_40%,transparent_90%)] contrast-more:hidden lg:-right-[200px]"
+      >
+        {BAND_RINGS.map((d) => (
+          <path key={d} d={d} fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        ))}
+      </svg>
+      <div className="flex flex-col gap-10 px-4 py-14 md:px-8 md:py-16 lg:flex-row lg:items-center lg:gap-16 lg:px-[10%] lg:py-24">
+        <div className="flex max-w-xl flex-col items-start gap-4 lg:flex-1 lg:gap-5">
+          <h2 id="hide-your-own-heading" className="text-balance text-display text-text-on-accent lg:text-section">
+            Hide one of your own
+          </h2>
+          {/* Full white (not faded): on red, faded white would drop under 4.5:1. */}
+          <p className="text-body text-text-on-accent md:text-body-large">
+            Pick a spot you love on campus and fill in a few hints at home. Print the slip with its secret code, put it
+            in a small container, and place it on the map when you’re standing there.
+          </p>
+          <Button to="/caches/new" variant="secondary" className="mt-2 max-md:w-full">
+            Hide a cache
+          </Button>
+        </div>
+        <div className="relative w-full max-w-xl pb-16 lg:flex-1 lg:pb-12">
+          <img
+            src="/assets/west-village-residence.jpeg"
+            alt="West Village on Northeastern’s campus"
+            width="750"
+            height="500"
+            loading="lazy"
+            className="aspect-[3/2] w-full rounded-2xl object-cover"
+          />
+          <ExampleSlip />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// An example slip, drawn like the printed one (CacheSlip): dashed cut line,
+// the cache's name, "Secret code" and the code, black on white. Tilted 4°
+// and laid over the photo's bottom-left corner with the Overlay shadow,
+// since it floats above the photo.
+function ExampleSlip() {
+  return (
+    <div
+      role="img"
+      aria-label="An example slip, with the cache’s name and its secret code"
+      className="absolute -bottom-0 left-4 w-56 -rotate-4 rounded-sm bg-bg-surface p-2 shadow-overlay md:left-8 md:w-64"
+    >
+      <div
+        aria-hidden="true"
+        className="flex flex-col items-center gap-1 border-2 border-dashed border-text-primary px-4 py-4 text-center text-text-primary"
+      >
+        <p className="font-display text-heading font-bold leading-tight">Husky Hideout</p>
+        {/* Spaced capitals, like the printed slip and the Hide a cache preview. */}
+        <p className="text-tag uppercase tracking-[2px]">Secret code</p>
+        <p className="font-mono text-code tracking-[4px]">K7QMTX</p>
+      </div>
+    </div>
+  )
+}
+
 // A quiet footer, for this page only: the logo, what HuskyCache is (and
 // isn't), and links to the app's pages and its code. It's navigation (a
 // <nav> inside the <footer> landmark), like the header's page pills, so
@@ -345,7 +477,9 @@ function LandingPage() {
         <div className="flex w-full flex-col gap-12 px-4 pb-16 pt-8 md:gap-16 md:px-8 md:pt-12 lg:gap-18 lg:px-[10%] lg:pb-24 lg:pt-18">
           <Hero />
           <HowItWorks />
+          <CachesToFind />
         </div>
+        <HideYourOwn />
       </main>
       <LandingFooter />
     </div>

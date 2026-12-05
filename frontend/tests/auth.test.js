@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  changeEmail,
   changePassword,
   checkCode,
   checkEmail,
@@ -27,7 +28,7 @@ test('only paths on this site count as a place to return to', () => {
 
 test('field checks give the message to show, or nothing', () => {
   assert.equal(checkEmail(''), 'Enter your email.')
-  assert.equal(checkEmail('nope'), 'Enter an email like you@northeastern.edu.')
+  assert.equal(checkEmail('nope'), 'Enter an email like name@example.com.')
   assert.equal(checkEmail(' you@northeastern.edu '), '')
   assert.equal(checkNewPassword('short'), 'Passwords must be at least 8 characters.')
   assert.equal(checkNewPassword('long enough'), '')
@@ -110,8 +111,8 @@ function fakeAuth({ signInError = null, updateError = null, signOutError = null 
         calls.push(['signIn', details])
         return { data: {}, error: signInError }
       },
-      async updateUser(details) {
-        calls.push(['update', details])
+      async updateUser(details, options) {
+        calls.push(options ? ['update', details, options] : ['update', details])
         return { data: {}, error: updateError }
       },
       async signOut(options) {
@@ -171,5 +172,21 @@ test('password change errors show under the right field', () => {
   assert.deepEqual(describePasswordChangeError({ status: 429 }), {
     field: null,
     message: 'Too many tries. Wait a minute, then try again.',
+  })
+})
+
+test('changing your email asks Supabase for the new one (trimmed), with the links landing on redirectTo', async () => {
+  const supabase = fakeAuth()
+  await changeEmail(supabase, { newEmail: '  new@northeastern.edu ', redirectTo: 'https://huskycache.example/profile' })
+  assert.deepEqual(supabase.calls, [
+    ['update', { email: 'new@northeastern.edu' }, { emailRedirectTo: 'https://huskycache.example/profile' }],
+  ])
+})
+
+test('an email another account uses says so under the field', async () => {
+  const supabase = fakeAuth({ updateError: { code: 'email_exists', message: 'Email address already registered' } })
+  await assert.rejects(changeEmail(supabase, { newEmail: 'taken@northeastern.edu', redirectTo: '/profile' }), (error) => {
+    assert.deepEqual(describeAuthError(error), { field: 'email', message: 'That email already has an account.' })
+    return true
   })
 })

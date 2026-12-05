@@ -1,6 +1,9 @@
-// HuskyCache's map style: OpenFreeMap's free "bright" street map, toned down
-// so it looks like the rest of the app (a calm, sage-grey field guide) and
-// our red and green pins are the strongest things on it.
+// HuskyCache's map style: OpenFreeMap's free "bright" street map, reworked
+// so it looks like the rest of the app: a light paper field with a little
+// real colour (leafy parks, blue water, brick-beige buildings and a warm
+// tint over campus), so the map feels like the city outside, while our red
+// and green pins stay the strongest things on it. (Recoloured 2026-12-04:
+// the first, sage-grey version made the whole site feel colourless.)
 //
 // How it works: the first map on a page fetches OpenFreeMap's bright style
 // (a JSON file describing every layer: water, parks, roads, labels…), then
@@ -24,23 +27,29 @@ export const MAP_COLORS = {
   // Neighbourhoods, schools, hospitals and so on: one flat, slightly darker
   // grey, instead of bright's pinks, purples and yellows.
   landuse: '#eceee9',
-  // Parks and grass: a soft sage green (paler than Found Green, so a park
-  // never reads as "found").
-  park: '#d9e6d0',
+  // University and college grounds (Northeastern, Wentworth, Berklee…): a
+  // pale brick tint, so campus shows as one warm patch. bright has no layer
+  // for them, so CAMPUS_LAYER adds one.
+  campus: '#f4e6dc',
+  // Parks and grass: a fresh leaf green, light enough that the dark Found
+  // Green pin still stands out on it, and never a "found" colour itself.
+  park: '#c6e1b1',
   // Woods: a touch darker than parks.
-  wood: '#d3e2c9',
-  // Water: a quiet grey-blue (not Focus Blue, which only means focus).
-  water: '#c9d9e3',
-  // Buildings: a light grey-green with a slightly darker edge.
-  building: '#e0e3dc',
-  buildingOutline: '#cdd1c9',
-  // Road edges: close to Border Subtle (#d6dad3), so roads are drawn like
-  // the app's thin card outlines.
-  roadCasing: '#d2d6cf',
+  wood: '#b4d69c',
+  // Water: a clear light blue (much paler than Focus Blue, which only means
+  // focus).
+  water: '#a6cfe9',
+  // Buildings: a light brick-beige, like Boston's brownstones, with a
+  // slightly darker edge.
+  building: '#e6ddd2',
+  buildingOutline: '#d2c5b6',
+  // Road edges: a warm light grey, close to Border Subtle, so roads are
+  // drawn like the app's thin card outlines.
+  roadCasing: '#d6d1c9',
   // Roads: white, our Surface colour (bg-surface). No yellow main roads.
   road: '#ffffff',
   // Footpaths: a mid grey-green dash, visible but quiet.
-  path: '#c3c8bf',
+  path: '#bfc5bb',
 }
 
 // Layers we leave out: shop and café icons (they compete with the cache
@@ -75,6 +84,21 @@ export const HIDDEN_POI_CLASSES = [
 // stations, never bus stops.
 export const STATION_LABEL_COLOR = '#171b18'
 export const STATION_LAYER_ID = 'husky-stations'
+
+// The campus tint, drawn just after bright's school grounds (so under parks,
+// buildings and roads), from the same map data.
+export const CAMPUS_LAYER_ID = 'husky-campus'
+const CAMPUS_CLASSES = ['university', 'college']
+function campusLayer(school) {
+  return {
+    id: CAMPUS_LAYER_ID,
+    type: 'fill',
+    source: school.source,
+    'source-layer': 'landuse',
+    filter: ['match', ['get', 'class'], CAMPUS_CLASSES, true, false],
+    paint: { 'fill-color': MAP_COLORS.campus, 'fill-opacity': 1 },
+  }
+}
 
 const PARK_LAYERS = ['park', 'landcover-grass', 'landcover-grass-park']
 const WATER_FILL_LAYERS = ['water', 'water-intermittent']
@@ -155,7 +179,9 @@ export function huskyStyle(brightStyle) {
     if (REMOVED_LAYERS.includes(layer.id)) return []
     const kept = isPoiSymbols(layer) ? withoutHiddenClasses(layer) : layer
     const paint = overridesFor(kept)
-    return [paint ? { ...kept, paint: { ...kept.paint, ...paint } } : kept]
+    const changed = paint ? { ...kept, paint: { ...kept.paint, ...paint } } : kept
+    // Campus goes in right after the school grounds.
+    return layer.id === 'landuse-school' ? [changed, campusLayer(layer)] : [changed]
   })
   return { ...brightStyle, layers }
 }

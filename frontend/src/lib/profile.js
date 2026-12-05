@@ -1,6 +1,7 @@
 import { USERNAME_MAX_LENGTH, checkUsername } from './auth.js'
+import { profileIconId, selectProfileRow } from './profileIcon.js'
 
-// The Profile page's data: your username, when you joined, your points and
+// The Profile page's data: your username and profile icon, when you joined, your points and
 // finds, how many caches you've hidden, and your place on the leaderboard.
 //
 // Each comes from where the rest of the site gets it, so the numbers always
@@ -21,8 +22,9 @@ import { USERNAME_MAX_LENGTH, checkUsername } from './auth.js'
 // How long to wait before giving up and offering Try again.
 export const PROFILE_TIMEOUT_MS = 15000
 
-// Loads the profile. Returns { username, joinedAt, points, finds, hidden,
-// rank, lastFind }: lastFind is null with no finds, else { foundAt, cache }
+// Loads the profile. Returns { username, icon, joinedAt, points, finds,
+// hidden, rank, lastFind }: icon is a profile icon's name, or null for
+// initials (also before the database has the column: see profileIcon.js); lastFind is null with no finds, else { foundAt, cache }
 // (cache is { id, title, location_name }, or null if it was taken down);
 // rank is null with no finds yet (you're not on the board), or if
 // the leaderboard couldn't load (the rest of the page still shows). Throws
@@ -30,7 +32,7 @@ export const PROFILE_TIMEOUT_MS = 15000
 export async function loadProfile(supabase, userId, timeoutMs = PROFILE_TIMEOUT_MS) {
   const [profileResult, findsResult, hiddenResult, rank] = await withTimeout(
     Promise.all([
-      supabase.from('profiles').select('username, created_at').eq('id', userId).maybeSingle(),
+      selectProfileRow(supabase, userId, 'username, created_at'),
       supabase
         .from('finds')
         .select('points, created_at, caches(id, title, location_name)')
@@ -49,6 +51,7 @@ export async function loadProfile(supabase, userId, timeoutMs = PROFILE_TIMEOUT_
   const finds = findsResult.data ?? []
   return {
     username: profileResult.data.username ?? '',
+    icon: profileIconId(profileResult.data.avatar_icon),
     joinedAt: profileResult.data.created_at ?? null,
     points: finds.reduce((total, find) => total + (Number(find.points) || 0), 0),
     finds: finds.length,

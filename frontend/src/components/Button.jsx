@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import ActionIcon from './ActionIcon.jsx'
 import { FOCUS_RING } from './focusRing.js'
 
 // The app's button, from the Figma "Button" component.
@@ -11,6 +12,8 @@ import { FOCUS_RING } from './focusRing.js'
 // Use Primary (Husky red) for the one main action on a page; everything else
 // is Secondary.
 // Width hugs the label; pass fullWidth for full-width phone buttons.
+// icon="edit" (see actionIcons.jsx) puts that action's icon before the
+// words, 8px apart, the same everywhere.
 // 48px tall; size="small" makes it 40px, for the header, where it sits in
 // line with the 40px page pills.
 //
@@ -48,23 +51,30 @@ function Button({
   fullWidth = false,
   size = 'regular',
   type = 'button',
+  icon,
   className = '',
   children,
   ...rest
 }) {
   const colors = VARIANTS[variant] ?? VARIANTS.primary
   const isLink = Boolean(to || href)
+  // A className with its own side padding (px-4, say) replaces the size's,
+  // since two px- classes would fight in the CSS and the size's would win.
+  const sizeClasses = SIZES[size] ?? SIZES.regular
+  const ownPadding = /(^|\s)px-/.test(className)
   const classes = [
     BASE,
-    SIZES[size] ?? SIZES.regular,
+    ownPadding ? sizeClasses.replace(/\bpx-\S+/, '') : sizeClasses,
     disabled && !isLink ? colors.disabled : colors.enabled,
     fullWidth ? 'w-full' : '',
+    icon ? 'gap-2' : '',
     className,
   ].join(' ')
 
   if (to) {
     return (
       <Link to={to} className={classes} {...rest}>
+        {icon && <ActionIcon action={icon} />}
         {children}
       </Link>
     )
@@ -73,6 +83,7 @@ function Button({
   if (href) {
     return (
       <a href={href} className={classes} {...rest}>
+        {icon && <ActionIcon action={icon} />}
         {children}
       </a>
     )
@@ -80,6 +91,7 @@ function Button({
 
   return (
     <button type={type} disabled={disabled} className={classes} {...rest}>
+      {icon && <ActionIcon action={icon} />}
       {children}
     </button>
   )

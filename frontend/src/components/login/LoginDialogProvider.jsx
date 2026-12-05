@@ -5,6 +5,7 @@ import { resendConfirmation, safeNextPath } from '../../lib/auth.js'
 import { supabase } from '../../lib/supabaseClient.js'
 import { FOCUS_RING } from '../focusRing.js'
 import { LoginDialogContext } from './loginDialogContext.js'
+import UnofficialNote from '../UnofficialNote.jsx'
 import { dialogMode, isNewLogin, loginRedirects, loginSnapshot, reasonFor, switchPrompt } from './loginFlow.js'
 import { DIALOG_SCREEN, LoginScreenContext } from './loginScreenContext.js'
 import { CheckEmail, CodeForm, ForgotForm, LoginForm, SCREEN_ENTER, SignUpForm, SwitchLine } from './LoginScreens.jsx'
@@ -26,7 +27,7 @@ import { CheckEmail, CodeForm, ForgotForm, LoginForm, SCREEN_ENTER, SignUpForm, 
 // Phones (the base styles): a sheet from the bottom of the screen, only as
 // tall as what's on it (so the page they were on still shows above it),
 // with rounded top corners; it scrolls inside when it's taller than the
-// screen. The switch line ("Not a member? Join now") comes right under the
+// screen. The switch line ("New to HuskyCache? Create an account") comes right under the
 // form. Desktop (lg:): a 448px card, like the Log in page's card, a fixed
 // distance from the top (not centred, so it doesn't jump when the screen
 // inside changes). Both float above a dimmed page, so they're one of the
@@ -163,12 +164,14 @@ function LoginDialogContent({ initialMode, task, showReason, expired, email, set
             {screen}
           </div>
           {line && (
-            // Right under the form, so the way in for newcomers ("Not a
-            // member? Join now") is in view, not at the far end of a sheet.
-            <p key={`${screenKey}-switch`} className={`text-center text-label text-text-secondary ${enter}`}>
+            // Right under the form, so the way in for newcomers ("New to
+            // HuskyCache? Create an account") is in view, not at the far
+            // end of a sheet.
+            <div key={`${screenKey}-switch`} className={enter}>
               <SwitchLine line={line} switchTo={switchTo} />
-            </p>
+            </div>
           )}
+          <UnofficialNote className="text-center" />
         </div>
       </div>
     </LoginScreenContext.Provider>
@@ -314,7 +317,7 @@ function LoginDialogProvider({ children }) {
     if (event.key === 'Escape') event.stopPropagation()
   }
 
-  const value = useMemo(() => ({ openLogin, closeLogin }), [openLogin, closeLogin])
+  const value = useMemo(() => ({ openLogin, closeLogin, isOpen }), [openLogin, closeLogin, isOpen])
 
   return (
     <LoginDialogContext.Provider value={value}>

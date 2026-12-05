@@ -41,8 +41,8 @@ test('emailed links open the Log in page and keep the page they came from', () =
 })
 
 test('each screen has the right switch line, and none after sending an email', () => {
-  assert.deepEqual(switchPrompt('login'), { prompt: 'Not a member?', label: 'Join now', target: 'signup' })
-  assert.equal(switchPrompt('signup').prompt, 'Already a member?')
+  assert.deepEqual(switchPrompt('login'), { prompt: 'New to HuskyCache?', label: 'Create an account', target: 'signup' })
+  assert.equal(switchPrompt('signup').prompt, 'Already have an account?')
   assert.equal(switchPrompt('code').prompt, 'Rather use your password?')
   assert.equal(switchPrompt('forgot').prompt, 'Remembered it?')
   assert.equal(switchPrompt('forgot').target, 'login')

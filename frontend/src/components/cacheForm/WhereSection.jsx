@@ -1,4 +1,3 @@
-import { LocateFixed } from 'lucide-react'
 import { useId, useState } from 'react'
 import { LOCATION_MAX_LENGTH } from '../../lib/hideCache.js'
 import Button from '../Button.jsx'
@@ -141,9 +140,9 @@ function WhereSection({
         onClick={useMyLocation}
         aria-disabled={locating === 'locating' || undefined}
         aria-describedby={messageId}
-        className="gap-2 aria-disabled:cursor-wait lg:w-fit"
+        icon="locate"
+        className="aria-disabled:cursor-wait lg:w-fit"
       >
-        <LocateFixed aria-hidden="true" size={18} />
         {position && !atSavedSpot ? 'Use my current location again' : 'Use my current location'}
       </Button>
       <div aria-live="polite">

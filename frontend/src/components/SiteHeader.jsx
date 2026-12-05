@@ -1,12 +1,15 @@
 import { Menu, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
+import { isPlaceholderUsername } from '../lib/profile.js'
 import { supabase } from '../lib/supabaseClient.js'
-import { accountChanges, formatPoints, getInitials, loadAccountSummary } from './accountData.js'
+import { accountChanges, formatPoints, loadAccountSummary } from './accountData.js'
 import Button from './Button.jsx'
 import { FOCUS_RING } from './focusRing.js'
 import HeaderSearch from './HeaderSearch.jsx'
 import Logo from './Logo.jsx'
+import ProfileAvatar from './ProfileAvatar.jsx'
+import UnofficialNote from './UnofficialNote.jsx'
 
 // The bar at the top of every page, with the logged-in account menu.
 // It follows DESIGN.md's Navigation section, using the theme tokens.
@@ -27,7 +30,8 @@ const NAV_LINKS = [
 
 // Who is logged in, plus their username and points for the menus.
 // Returns undefined while checking, null when logged out, otherwise
-// { id, username, points } (username/points may still be loading).
+// { id, username, icon, points } (they may still be loading; icon is null
+// for initials).
 //
 // Every page draws its own header, so this is remembered between pages
 // (below): a new page shows the last account straight away instead of a
@@ -88,8 +92,19 @@ function useAccount() {
       remembered.summary = { ...remembered.summary, username }
       setSummary(remembered.summary)
     }
+    // And a new profile icon.
+    function handleIcon(event) {
+      const { userId: changed, icon } = event.detail
+      if (remembered.summary?.userId !== changed) return
+      remembered.summary = { ...remembered.summary, icon }
+      setSummary(remembered.summary)
+    }
     accountChanges.addEventListener('username', handleUsername)
-    return () => accountChanges.removeEventListener('username', handleUsername)
+    accountChanges.addEventListener('icon', handleIcon)
+    return () => {
+      accountChanges.removeEventListener('username', handleUsername)
+      accountChanges.removeEventListener('icon', handleIcon)
+    }
   }, [])
 
   if (!userId) return userId
@@ -97,18 +112,22 @@ function useAccount() {
   return {
     id: userId,
     username: loaded ? summary.username : '',
+    icon: loaded ? (summary.icon ?? null) : null,
     points: loaded ? summary.points : null,
   }
 }
 
-function Avatar({ username }) {
+// Your profile icon or initials in Husky Red on Husky Red Soft: the one bit
+// of brand colour that's yours (the Profile page's circle matches). The
+// database's stand-in name ("user_…") gets a plain person icon, not "US".
+function Avatar({ id, username, icon }) {
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-bg-subtle text-label text-text-primary"
-    >
-      {username ? getInitials(username) : ''}
-    </span>
+    <ProfileAvatar
+      username={username}
+      icon={icon}
+      placeholder={isPlaceholderUsername(username, id)}
+      className="size-10 bg-accent-soft text-label text-accent contrast-more:inset-ring-1 contrast-more:inset-ring-accent"
+    />
   )
 }
 
@@ -195,7 +214,7 @@ function AccountMenu({ account, onLogOut }) {
         aria-controls={open ? panelId : undefined}
         className={`flex cursor-pointer rounded-full active:scale-97 motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
       >
-        <Avatar username={account.username} />
+        <Avatar id={account.id} username={account.username} icon={account.icon} />
       </button>
 
       {open && (
@@ -279,7 +298,7 @@ function MobileMenu({ id, account, onNavigate, onLogOut, onLoginPage }) {
         {account ? (
           <>
             <div className="flex items-center gap-3 px-4 pb-2 pt-4">
-              <Avatar username={account.username} />
+              <Avatar id={account.id} username={account.username} icon={account.icon} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <p className="truncate text-body-strong text-text-primary">{account.username}</p>
                 {account.points !== null && (
@@ -306,6 +325,7 @@ function MobileMenu({ id, account, onNavigate, onLogOut, onLoginPage }) {
           )
         )}
       </nav>
+      <UnofficialNote className="mt-6 px-4" />
     </div>
   )
 }

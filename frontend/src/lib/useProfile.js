@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { announceUsername } from '../components/accountData.js'
+import { announceProfileIcon, announceUsername } from '../components/accountData.js'
 import { loginRedirects } from '../components/login/loginFlow.js'
-import { changePassword, sendPasswordReset } from './auth.js'
+import { changeEmail, changePassword, sendPasswordReset } from './auth.js'
 import { loadProfile, saveUsername } from './profile.js'
+import { saveProfileIcon } from './profileIcon.js'
 import { supabase } from './supabaseClient.js'
 
 // Everything the Profile page loads, in one hook:
@@ -10,15 +11,17 @@ import { supabase } from './supabaseClient.js'
 //     login dialog)
 //   - their profile: username, when they joined, points, finds, caches
 //     hidden and leaderboard place (see profile.js)
-// plus saveUsername(name), which saves a new username and shows it here
-// straight away, updatePassword(...) and emailPasswordReset() for changing
-// your password, and logOut().
+// plus changeUsername(name) and changeIcon(icon), which save a new username
+// or profile icon and show it here (and in the header) straight away, updatePassword(...) and emailPasswordReset() for changing
+// your password, updateEmail(newEmail) for changing your email, and
+// logOut().
 //
 // A "hook" is a function starting with "use" that a component calls to get
 // state that updates over time.
 
 export function useProfile() {
-  // undefined while checking, then { id, email }, or null when signed out.
+  // undefined while checking, then { id, email, newEmail }, or null when
+  // signed out. newEmail: an email change waiting to be confirmed, or ''.
   const [user, setUser] = useState(undefined)
   // Bumped by retry(), so the profile loads again.
   const [attempt, setAttempt] = useState(0)
@@ -33,9 +36,15 @@ export function useProfile() {
     let active = true
     function update(session) {
       if (!active) return
-      const next = session?.user ? { id: session.user.id, email: session.user.email ?? '' } : null
+      const next = session?.user
+        ? { id: session.user.id, email: session.user.email ?? '', newEmail: session.user.new_email ?? '' }
+        : null
       // Same person (e.g. the token refreshed): keep the object, so nothing reloads.
-      setUser((current) => (current && next && current.id === next.id && current.email === next.email ? current : next))
+      setUser((current) =>
+        current && next && current.id === next.id && current.email === next.email && current.newEmail === next.newEmail
+          ? current
+          : next,
+      )
     }
     const {
       data: { subscription },
@@ -85,6 +94,20 @@ export function useProfile() {
     [userId, key],
   )
 
+  // Saves your profile icon (a name from profileIcon.js, or null for
+  // initials) and puts it on the page. Throws an Error to show.
+  const changeIcon = useCallback(
+    async (icon) => {
+      const saved = await saveProfileIcon(supabase, userId, icon)
+      announceProfileIcon(userId, saved)
+      setResult((current) =>
+        current.key === key && current.profile ? { ...current, profile: { ...current.profile, icon: saved } } : current,
+      )
+      return saved
+    },
+    [userId, key],
+  )
+
   // Changes your password once your current one checks out, and logs out
   // your other devices. Resolves { othersLoggedOut }; throws the Supabase
   // error (describePasswordChangeError says what to show).
@@ -100,6 +123,16 @@ export function useProfile() {
     [user],
   )
 
+  // Asks for an email change; the confirmation links open the Profile page.
+  // Once it's asked, the account shows the address waiting to be confirmed.
+  const updateEmail = useCallback(
+    async (newEmail) => {
+      await changeEmail(supabase, { newEmail, redirectTo: `${window.location.origin}/profile` })
+      setUser((current) => (current ? { ...current, newEmail: newEmail.trim() } : current))
+    },
+    [],
+  )
+
   const logOut = useCallback(() => supabase.auth.signOut(), [])
 
   const current = result.key === key
@@ -110,8 +143,10 @@ export function useProfile() {
     profile: current ? result.profile : null,
     retry,
     changeUsername,
+    changeIcon,
     updatePassword,
     emailPasswordReset,
+    updateEmail,
     logOut,
   }
 }

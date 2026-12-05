@@ -9,6 +9,12 @@
 //
 // cache: { title, secretCode }. Only the person who hid the cache ever has
 // its code, so only their pages draw this.
+
+// The line at the bottom of every slip (the on-screen preview on Hide a
+// cache uses it too, so the two always match).
+export const SLIP_NOTE =
+  'This is a HuskyCache cache. Log your find on HuskyCache with this code, then put the cache back where you found it.'
+
 function CacheSlip({ cache }) {
   return (
     <div className="hidden print:flex print:justify-center print:pt-8">
@@ -16,10 +22,7 @@ function CacheSlip({ cache }) {
         <p className="wrap-break-word font-display text-[16pt] font-bold leading-tight">{cache.title}</p>
         <p className="font-sans text-[9pt] font-bold uppercase tracking-[2px]">Secret code</p>
         <p className="font-mono text-[28pt] font-bold tracking-[6px]">{cache.secretCode}</p>
-        <p className="font-sans text-[9pt] leading-snug">
-          This is a HuskyCache cache. Log your find on HuskyCache with this code, then put the cache back where you
-          found it.
-        </p>
+        <p className="font-sans text-[9pt] leading-snug">{SLIP_NOTE}</p>
       </div>
     </div>
   )

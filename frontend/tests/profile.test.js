@@ -75,6 +75,7 @@ test('loadProfile adds up the points, counts finds and hidden caches, and reads 
   })
   assert.deepEqual(await loadProfile(client, ME), {
     username: 'theo.r',
+    icon: null,
     joinedAt: '2026-11-02T15:00:00Z',
     points: 10,
     finds: 3,
