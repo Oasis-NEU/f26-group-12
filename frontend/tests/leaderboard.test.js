@@ -214,3 +214,19 @@ test('outside the loaded list you are shown on your own; no row means null', () 
   assert.equal(standingAfterFind({ rows: [], ownRowBelow: null }, 2), null)
   assert.equal(standingAfterFind(null, 2), null)
 })
+
+test('the podium stands 2nd, 1st, 3rd, with open places left empty', async () => {
+  const { podiumSlots } = await import('../src/lib/leaderboard.js')
+  const a = { username: 'a' }
+  const b = { username: 'b' }
+  assert.deepEqual(podiumSlots([a]), [
+    { place: 2, person: null },
+    { place: 1, person: a },
+    { place: 3, person: null },
+  ])
+  assert.deepEqual(
+    podiumSlots([a, b, { username: 'c' }, { username: 'd' }]).map((slot) => slot.person?.username),
+    ['b', 'a', 'c'],
+  )
+  assert.deepEqual(podiumSlots([]).map((slot) => slot.person), [null, null, null])
+})

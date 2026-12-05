@@ -6,8 +6,10 @@ import { FOCUS_RING } from '../components/focusRing.js'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { cachePhotoUrl } from '../lib/cachePhoto.js'
 import { useCacheDetail } from '../lib/useCacheDetail.js'
+import { useCacheExtras } from '../lib/useCacheExtras.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
 import { contourRing } from './cacheDetail/contours.js'
+import { HiddenBy, NearbyCaches } from './cacheDetail/CacheExtras.jsx'
 import CacheMiniMap from './cacheDetail/CacheMiniMap.jsx'
 import { cacheCoordinates } from './cacheDetail/coords.js'
 import HintTrail from './cacheDetail/HintTrail.jsx'
@@ -73,6 +75,7 @@ function CacheDetails({ cacheId, detail }) {
   const found = Boolean(find)
   // Your favorite caches, for the Favorite button beside the name.
   const saved = useSavedCaches(detail.userId ?? null)
+  const extras = useCacheExtras(cache, detail.userId ?? null)
   // No photo? Show a small real map of the spot instead, while the cache can
   // still be hunted. If the map can't load (offline, say), fall back to the
   // empty photo frame.
@@ -152,7 +155,12 @@ function CacheDetails({ cacheId, detail }) {
               {/* The description is the hider's own clue, so it stays with the
                   place facts above; "Get directions" comes after it. */}
               <Description cache={cache} />
+              {/* Who hid it and when: a real student put it there. */}
+              <HiddenBy name={extras.hiderName} placedAt={cache.placed_at} />
               {cache.is_active && <DirectionsLink cache={cache} />}
+              {/* The next caches to go for, once this one's found (or not).
+                  Not on a taken-down cache's page. */}
+              {cache.is_active && extras.loaded && <NearbyCaches caches={extras.nearby} />}
             </div>
 
             {/* The hints and the find action: the page's main task, so a section

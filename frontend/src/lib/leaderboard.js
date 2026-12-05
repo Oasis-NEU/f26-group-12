@@ -169,3 +169,12 @@ export function standingLine({ me, fromRank, isNew }) {
   if (fromRank && fromRank > me.rank) return `You’re ${ordinal(me.rank)} on the leaderboard, up from ${ordinal(fromRank)}.`
   return `You’re ${ordinal(me.rank)} on the leaderboard.`
 }
+
+// The podium over the leaderboard: the top three, in the order they stand
+// (2nd, 1st, 3rd, so 1st is in the middle). A place nobody holds yet is
+// null, so the page can show it as open. rows: the board, best first.
+// Returns [{ person, place }] with place 1, 2 or 3.
+export function podiumSlots(rows) {
+  const top = (rows ?? []).slice(0, 3)
+  return [2, 1, 3].map((place) => ({ place, person: top[place - 1] ?? null }))
+}
