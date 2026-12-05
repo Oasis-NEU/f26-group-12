@@ -174,12 +174,13 @@ function Heading({ children }) {
 // The eye inside a password field that shows or hides the password. It's
 // a toggle: its name stays "Show password" and aria-pressed says whether
 // it's on; the icon changes (eye, then eye crossed out) for everyone else.
-function PasswordEye({ shown, onToggle }) {
+// label names it when a form has two ("Show current password").
+export function PasswordEye({ shown, onToggle, label = 'Show password' }) {
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label="Show password"
+      aria-label={label}
       aria-pressed={shown}
       className={`flex size-10 cursor-pointer items-center justify-center rounded-lg text-text-secondary hover:text-text-primary ${FOCUS_RING}`}
     >

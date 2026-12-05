@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  changePassword,
   checkCode,
   checkEmail,
   checkNewPassword,
   checkUsername,
   describeAuthError,
+  describePasswordChangeError,
   isUsernameTaken,
   safeNextPath,
   signUp,
@@ -95,4 +97,79 @@ test('login codes: digits only, 6 to 10 of them, spaces ignored', () => {
   assert.equal(checkCode('123 456'), '')
   assert.equal(describeAuthError({ code: 'otp_expired' }).field, 'code')
   assert.equal(describeAuthError({ message: 'Signups not allowed for otp' }).field, 'email')
+})
+
+// A fake Supabase auth that records calls. signInError and updateError are
+// what each step answers with.
+function fakeAuth({ signInError = null, updateError = null, signOutError = null } = {}) {
+  const calls = []
+  return {
+    calls,
+    auth: {
+      async signInWithPassword(details) {
+        calls.push(['signIn', details])
+        return { data: {}, error: signInError }
+      },
+      async updateUser(details) {
+        calls.push(['update', details])
+        return { data: {}, error: updateError }
+      },
+      async signOut(options) {
+        calls.push(['signOut', options])
+        return { error: signOutError }
+      },
+    },
+  }
+}
+
+test('changing your password checks the current one first, then logs out other devices', async () => {
+  const supabase = fakeAuth()
+  const result = await changePassword(supabase, {
+    email: 'you@northeastern.edu',
+    currentPassword: 'old password',
+    newPassword: 'new password',
+  })
+  assert.deepEqual(supabase.calls, [
+    ['signIn', { email: 'you@northeastern.edu', password: 'old password' }],
+    ['update', { password: 'new password' }],
+    ['signOut', { scope: 'others' }],
+  ])
+  assert.deepEqual(result, { othersLoggedOut: true })
+})
+
+test('the password still counts as changed if logging out other devices fails', async () => {
+  const supabase = fakeAuth({ signOutError: { message: 'network' } })
+  const result = await changePassword(supabase, { email: 'a@b.co', currentPassword: 'old password', newPassword: 'new password' })
+  assert.deepEqual(result, { othersLoggedOut: false })
+})
+
+test('a failed save leaves other devices alone', async () => {
+  const supabase = fakeAuth({ updateError: { code: 'weak_password' } })
+  await assert.rejects(changePassword(supabase, { email: 'a@b.co', currentPassword: 'old password', newPassword: 'new password' }))
+  assert.deepEqual(supabase.calls.map(([step]) => step), ['signIn', 'update'])
+})
+
+test('a wrong current password changes nothing', async () => {
+  const supabase = fakeAuth({ signInError: { code: 'invalid_credentials' } })
+  await assert.rejects(
+    changePassword(supabase, { email: 'you@northeastern.edu', currentPassword: 'wrong', newPassword: 'new password' }),
+    (error) => error.code === 'wrong_current_password',
+  )
+  assert.deepEqual(supabase.calls.map(([step]) => step), ['signIn'])
+})
+
+test('password change errors show under the right field', () => {
+  assert.deepEqual(describePasswordChangeError({ code: 'wrong_current_password' }), {
+    field: 'current',
+    message: 'That isn’t your current password.',
+  })
+  assert.deepEqual(describePasswordChangeError({ code: 'same_password' }), {
+    field: 'new',
+    message: 'That’s your current password. Choose a new one.',
+  })
+  assert.deepEqual(describePasswordChangeError({ code: 'weak_password' }).field, 'new')
+  assert.deepEqual(describePasswordChangeError({ status: 429 }), {
+    field: null,
+    message: 'Too many tries. Wait a minute, then try again.',
+  })
 })

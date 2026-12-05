@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { announceUsername } from '../components/accountData.js'
+import { loginRedirects } from '../components/login/loginFlow.js'
+import { changePassword, sendPasswordReset } from './auth.js'
 import { loadProfile, saveUsername } from './profile.js'
 import { supabase } from './supabaseClient.js'
 
@@ -9,7 +11,8 @@ import { supabase } from './supabaseClient.js'
 //   - their profile: username, when they joined, points, finds, caches
 //     hidden and leaderboard place (see profile.js)
 // plus saveUsername(name), which saves a new username and shows it here
-// straight away, and logOut().
+// straight away, updatePassword(...) and emailPasswordReset() for changing
+// your password, and logOut().
 //
 // A "hook" is a function starting with "use" that a component calls to get
 // state that updates over time.
@@ -82,6 +85,21 @@ export function useProfile() {
     [userId, key],
   )
 
+  // Changes your password once your current one checks out, and logs out
+  // your other devices. Resolves { othersLoggedOut }; throws the Supabase
+  // error (describePasswordChangeError says what to show).
+  const updatePassword = useCallback(
+    ({ currentPassword, newPassword }) => changePassword(supabase, { email: user?.email ?? '', currentPassword, newPassword }),
+    [user],
+  )
+
+  // Emails you a link to set a new password, for when you've forgotten the
+  // current one. The link opens the Log in page's "Set a new password".
+  const emailPasswordReset = useCallback(
+    () => sendPasswordReset(supabase, { email: user?.email ?? '', redirectTo: loginRedirects(window.location.origin).reset }),
+    [user],
+  )
+
   const logOut = useCallback(() => supabase.auth.signOut(), [])
 
   const current = result.key === key
@@ -92,6 +110,8 @@ export function useProfile() {
     profile: current ? result.profile : null,
     retry,
     changeUsername,
+    updatePassword,
+    emailPasswordReset,
     logOut,
   }
 }
