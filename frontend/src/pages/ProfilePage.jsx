@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { getInitials } from '../components/accountData.js'
 import Button from '../components/Button.jsx'
-import { RISE_IN } from '../components/cacheForm/formStyles.js'
+import { FADE_IN, RISE_IN } from '../components/cacheForm/formStyles.js'
 import { FOCUS_RING } from '../components/focusRing.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
@@ -56,9 +56,13 @@ const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-mor
 //           error) arrives it fades in once, all together (200ms),
 //           replacing the loading notice, like My caches and the
 //           Leaderboard. Opacity only, so reduced motion keeps it.
-//   RISE_IN the username form (after "Edit username") and "Username saved."
-//           fade in and rise 4px (200ms); with reduced motion they only
-//           fade. Closing the form is instant, like the menus.
+//   RISE_IN the username form (after "Edit username") and "Username saved.",
+//           and the password form and "Password changed.", fade in and
+//           rise 4px (200ms); with reduced motion they only fade. Closing
+//           a form is instant, like the menus.
+//   FADE_IN in the password form, the reset link's "We sent a link…"
+//           (swapping in for the button) and error lines fade in (150ms),
+//           so the change reads. Opacity only, so reduced motion keeps it.
 // Rows take the page colour on hover and the Subtle fill while pressed
 // (rather than shrinking, which would pull a full-width row off the
 // card's edges); buttons press like every Button.
@@ -302,7 +306,7 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
           action={<PasswordEye shown={showCurrent} onToggle={() => setShowCurrent((shown) => !shown)} />}
         />
         {reset === 'sent' ? (
-          <p className="text-small text-text-primary">
+          <p className={`text-small text-text-primary ${FADE_IN}`}>
             We sent a link to <strong className="wrap-anywhere">{email}</strong>. Open it to set a new password.
           </p>
         ) : (
@@ -311,11 +315,11 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
               type="button"
               onClick={handleEmailReset}
               aria-disabled={reset === 'sending' || undefined}
-              className={`-mx-2 cursor-pointer rounded-lg px-2 py-1 text-small text-text-secondary underline-offset-4 hover:text-text-primary hover:underline aria-disabled:cursor-wait ${FOCUS_RING}`}
+              className={`-mx-2 origin-left cursor-pointer rounded-lg px-2 py-1 text-small text-text-secondary underline-offset-4 hover:text-text-primary hover:underline active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
             >
               {reset === 'sending' ? 'Sending…' : 'Forgot it? Email me a reset link'}
             </button>
-            {reset && reset !== 'sending' && <p className="text-small text-error">{reset}</p>}
+            {reset && reset !== 'sending' && <p className={`text-small text-error ${FADE_IN}`}>{reset}</p>}
           </div>
         )}
       </div>
@@ -351,7 +355,7 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
             Cancel
           </button>
         </div>
-        {errors.form && <p className="text-small text-error">{errors.form}</p>}
+        {errors.form && <p className={`text-small text-error ${FADE_IN}`}>{errors.form}</p>}
       </div>
       {/* Reads out "Saving…", any problem, and the reset link's news. */}
       <p role="status" className="sr-only">
