@@ -20,7 +20,9 @@ import { cacheFigures, describeCachePlace, groupMyCaches, isPlaced, listErrorKin
 // on every row:
 //   Ready to place  saved with a slip on Hide a cache, but no spot yet (so
 //                not on the map). Each with "Place it" (Place your cache,
-//                /caches/:cacheId/place), "Print slip" and a quiet "Remove
+//                /caches/:cacheId/place), "Edit" (to fix the name,
+//                description, difficulty or hints before placing it),
+//                "Print slip" and a quiet "Remove
 //                from list" (for one that won't be placed; it goes to the
 //                removed ones, like a taken-down cache). Only shown when
 //                there are some.
@@ -251,6 +253,7 @@ function ReadyRow({ cache, slip, onPrint, change, onRemove }) {
         <Button to={`/caches/${cache.id}/place`} variant="secondary" icon="place" className="px-4">
           Place it<span className="sr-only"> {cache.title}</span>
         </Button>
+        <EditButton cache={cache} />
         <PrintButton cache={cache} slip={slip} errorId={errorId} onPrint={onPrint} />
         {/* Quiet, after the two that move it on. On a narrow phone it
             wraps onto its own line, at the right. */}
