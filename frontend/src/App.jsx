@@ -20,6 +20,7 @@ const LoginPage = lazyPage(() => import('./pages/LoginPage.jsx'))
 const LeaderboardPage = lazyPage(() => import('./pages/LeaderboardPage.jsx'))
 const MyCachesPage = lazyPage(() => import('./pages/MyCachesPage.jsx'))
 const ProfilePage = lazyPage(() => import('./pages/ProfilePage.jsx'))
+const PersonPage = lazyPage(() => import('./pages/PersonPage.jsx'))
 const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage.jsx'))
 // Development only: import.meta.env.DEV is false in the real build, so
 // this page isn't even built for the real site.
@@ -58,6 +59,9 @@ function App() {
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/my-caches" element={<MyCachesPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            {/* Someone's public profile, by username (from the Leaderboard
+                and "Hidden by …" on a cache's page). */}
+            <Route path="/people/:username" element={<PersonPage />} />
             {/* The landing page used to live here; old links still work. */}
             <Route path="/welcome" element={<Navigate to="/" replace />} />
           </Route>

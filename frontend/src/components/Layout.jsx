@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 import { FOCUS_RING } from './focusRing.js'
-import { isCacheDetailPath, isCacheEditPath, isCachePlacePath, isLogFindPath } from './layoutRoutes.js'
+import { isCacheDetailPath, isCacheEditPath, isCachePlacePath, isLogFindPath, isPersonPath } from './layoutRoutes.js'
 import SiteHeader from './SiteHeader.jsx'
 
 function Layout() {
@@ -24,7 +24,8 @@ function Layout() {
     pathname === '/my-caches' ||
     pathname === '/journal' ||
     pathname === '/leaderboard' ||
-    pathname === '/profile'
+    pathname === '/profile' ||
+    isPersonPath(pathname)
   // These pages draw their own <main> too, so their header can sit outside
   // it (screen readers only treat a header as the page header when it isn't
   // inside <main>). Add a page here once it has its own <main>.
@@ -40,7 +41,8 @@ function Layout() {
     pathname === '/my-caches' ||
     pathname === '/journal' ||
     pathname === '/leaderboard' ||
-    pathname === '/profile'
+    pathname === '/profile' ||
+    isPersonPath(pathname)
 
   return (
     <>
