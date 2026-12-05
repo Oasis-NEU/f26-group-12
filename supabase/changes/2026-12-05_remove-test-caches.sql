@@ -1,7 +1,8 @@
 -- Remove the seven test caches, now that real caches are on the map.
 --
--- NOT APPLIED YET. Run it once in the Supabase dashboard: SQL Editor ->
--- New query -> paste this whole file -> Run.
+-- ALREADY APPLIED to the live database on 2026-12-05. Don't run it again
+-- (it would stop with an error and change nothing, since the seven caches
+-- are gone).
 --
 -- What this does, in plain language:
 --   The seven test caches from supabase/seed.sql (Snell Study Break, Common

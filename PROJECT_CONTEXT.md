@@ -403,7 +403,7 @@ Before Demo Day (Supabase dashboard and hosting):
 - Custom SMTP: the built-in email only reaches team members and is heavily rate-limited.
 - Redirect URLs: a wildcard such as `http://localhost:5173/**`, plus the live site's address once it's deployed.
 - Deploy the site (e.g. Vercel or Netlify): add the two `VITE_` variables in the host's dashboard, and a rewrite so every path serves `index.html` (otherwise reloading `/map` gives the host's 404).
-- Remove the test caches from `supabase/seed.sql` (their codes are public in this repo): `supabase/changes/2026-12-05_remove-test-caches.sql` deletes the seven of them, with their hints, codes, finds and favorites. **Not applied yet.** A one-time exception to "caches are never deleted", agreed 2026-12-05 because they're test data. Tidy up other test data like "Test Cache" too.
+- Remove the test caches from `supabase/seed.sql` (their codes are public in this repo): `supabase/changes/2026-12-05_remove-test-caches.sql` deleted the seven of them, with their hints, codes, finds and favorites. **Applied 2026-12-05.** A one-time exception to "caches are never deleted", agreed 2026-12-05 because they're test data. Tidy up other test data like "Test Cache" too.
 - Ask Northeastern about hiding containers on campus.
 - Done 2026-12-02: email code length 6, minimum password length 8, `2026-12-02_data-fixes.sql` run. Leaked-password protection needs the Pro plan.
 
