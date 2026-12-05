@@ -1,6 +1,7 @@
-import { Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { HINT_MAX_LENGTH, MAX_HINTS } from '../../lib/hideCache.js'
+import ActionIcon from '../ActionIcon.jsx'
 import { FOCUS_RING } from '../focusRing.js'
 import FormSection from './FormSection.jsx'
 import { FIELD_BOX, RISE_IN } from './formStyles.js'
@@ -92,7 +93,7 @@ function HintsSection({ hints, onChange }) {
               onClick={addHint}
               className={`flex h-12 w-full cursor-pointer items-center gap-2 rounded-lg border-2 border-dashed border-border-input px-4 text-label text-text-secondary hover:border-text-secondary hover:text-text-primary active:scale-97 contrast-more:border-text-secondary motion-safe:transition-[border-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
             >
-              <Plus aria-hidden="true" size={18} strokeWidth={2.25} />
+              <ActionIcon action="add" />
               Add another hint
             </button>
           </li>

@@ -19,6 +19,9 @@ import { safeNextPath } from '../../lib/auth.js'
 //     returnFocus: () => element, // where focus goes afterwards (default: what opened it)
 //   })
 //
+// isOpen says whether it's showing (LoginRequired's own "Log in" button
+// steps back to Secondary meanwhile, so there's one red button in view).
+//
 // The page underneath keeps going by itself after logging in: every page
 // already listens for Supabase's login changes.
 
@@ -30,7 +33,7 @@ function openLoginPage() {
   const next = safeNextPath(`${window.location.pathname}${window.location.search}`)
   window.location.assign(`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`)
 }
-const FALLBACK = { openLogin: openLoginPage, closeLogin: () => {} }
+const FALLBACK = { openLogin: openLoginPage, closeLogin: () => {}, isOpen: false }
 
 export function useLoginDialog() {
   return useContext(LoginDialogContext) ?? FALLBACK

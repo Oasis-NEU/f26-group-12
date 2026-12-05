@@ -27,11 +27,11 @@ export function HiddenBy({ name, placedAt }) {
   )
 }
 
-export function NearbyCaches({ caches }) {
+export function NearbyCaches({ caches, headingId = 'nearby-heading', className = '' }) {
   if (!caches.length) return null
   return (
-    <section aria-labelledby="nearby-heading" className={`flex flex-col gap-3 pt-4 lg:max-w-[640px] lg:pt-6 ${FADE_IN}`}>
-      <h2 id="nearby-heading" className="text-heading text-text-primary">
+    <section aria-labelledby={headingId} className={`flex-col gap-3 pt-4 lg:max-w-[640px] lg:pt-6 ${FADE_IN} ${className || 'flex'}`}>
+      <h2 id={headingId} className="text-heading text-text-primary">
         Nearby caches
       </h2>
       <ul role="list" className="flex flex-col gap-3">

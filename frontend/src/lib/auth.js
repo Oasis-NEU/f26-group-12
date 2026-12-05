@@ -26,7 +26,7 @@ export function safeNextPath(value) {
 export function checkEmail(email) {
   const value = email.trim()
   if (!value) return 'Enter your email.'
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Enter an email like you@northeastern.edu.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Enter an email like name@example.com.'
   return ''
 }
 
@@ -77,7 +77,7 @@ export function describeAuthError(error) {
     return { field: 'email', message: 'There’s no account with that email yet.' }
   }
   if (code === 'email_address_invalid') {
-    return { field: 'email', message: 'Enter an email like you@northeastern.edu.' }
+    return { field: 'email', message: 'Enter an email like name@example.com.' }
   }
   if (code === 'weak_password') {
     return { field: 'password', message: 'That password is too easy to guess. Try a longer one.' }
@@ -199,6 +199,17 @@ export function describePasswordChangeError(error) {
   }
   const { field, message } = describeAuthError(error)
   return { field: field === 'password' ? 'new' : null, message }
+}
+
+// Changing your email from the Profile page, while logged in. Supabase
+// emails a confirmation link to the new address and, with "Secure email
+// change" on (the default), one to the current address too; the email
+// only changes once they're opened, so someone holding an unlocked phone
+// can't quietly move the account to their own inbox. Until then you log in
+// with the current one. redirectTo: where the links land.
+export async function changeEmail(supabase, { newEmail, redirectTo }) {
+  const { error } = await supabase.auth.updateUser({ email: newEmail.trim() }, { emailRedirectTo: redirectTo })
+  if (error) throw error
 }
 
 export async function logOut(supabase) {

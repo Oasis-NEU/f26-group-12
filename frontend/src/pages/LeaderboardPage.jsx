@@ -1,7 +1,7 @@
 import { ArrowDown } from 'lucide-react'
 import { useRef } from 'react'
 import { Link } from 'react-router'
-import { getInitials } from '../components/accountData.js'
+import ProfileAvatar from '../components/ProfileAvatar.jsx'
 import Button from '../components/Button.jsx'
 import DifficultyMeter from '../components/DifficultyMeter.jsx'
 import { FOCUS_RING } from '../components/focusRing.js'
@@ -40,7 +40,8 @@ const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
 // wrapper below is put on the page.
 const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
-// One person on the board: rank, avatar initials (desktop), name and finds,
+// One person on the board: rank, their circle (profile icon or initials;
+// desktop), name and finds,
 // points. Your own row gets the selected-card look (a 2px ink edge, drawn as
 // a 1px border plus a 1px inset ring so it doesn't grow) on the Subtle fill,
 // "(you)" after your name, so it never rests on colour alone. It also gets
@@ -68,14 +69,11 @@ function LeaderboardRow({ person }) {
       {/* Desktop only: on phones the name gets the room. Decoration (the name
           is right beside it), so screen readers skip it. On your row it's
           white, so it still shows on the Subtle fill. */}
-      <span
-        aria-hidden="true"
-        className={`hidden size-10 shrink-0 items-center justify-center rounded-full text-label lg:flex ${
-          you ? 'bg-bg-surface' : 'bg-bg-subtle'
-        }`}
-      >
-        {getInitials(person.username)}
-      </span>
+      <ProfileAvatar
+        username={person.username}
+        icon={person.icon}
+        className={`size-10 text-label max-lg:hidden ${you ? 'bg-bg-surface' : 'bg-bg-subtle'}`}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* A long name is cut short with "…", but "(you)" always shows.
             title shows the whole name on hover; screen readers read it all. */}
@@ -102,8 +100,9 @@ function LeaderboardRow({ person }) {
 // one has no role: the page's live region (below) says it instead.
 // The podium: the top three on blocks of three heights, 1st in the middle
 // on the tallest, so the board opens on the people to beat. 1st's block is
-// ink (Inverse), 2nd and 3rd are Subtle: no gold or silver (gold is only the
-// selected pin's ring). A place nobody holds yet is a dashed block saying
+// ink (Inverse) with a white rank, 2nd and 3rd are Subtle: no red (red means
+// "find this" or "do this", and the block isn't a button) and no gold or
+// silver (gold is only the selected pin's ring). A place nobody holds yet is a dashed block saying
 // it's open, which turns a short board into an invitation. Your place gets
 // the same ink ring and "(you)" as your row in the list, and the id "Show my
 // row" scrolls to. It's an ordered list in place order for screen readers
@@ -126,9 +125,12 @@ function Podium({ rows }) {
   )
 }
 
+// place is the spot on the podium (1st in the middle); person.rank is their
+// real rank, which ties share. The block's height, colour and number, and
+// what screen readers hear, follow the rank, so two people tied for 1st
+// stand level on two ink blocks (and both are "Place 1").
 function PodiumPlace({ place, person }) {
   const you = person?.isMe
-  const first = place === 1
   if (!person) {
     return (
       <li className={`flex flex-col items-center gap-2 ${PODIUM_ORDER[place]}`}>
@@ -145,23 +147,27 @@ function PodiumPlace({ place, person }) {
     )
   }
   const unit = pointsUnit(person.points)
+  const level = Math.min(Math.max(person.rank, 1), 3)
+  const first = level === 1
   return (
     <li
       id={you ? MY_ROW_ID : undefined}
       tabIndex={you ? -1 : undefined}
       className={`flex min-w-0 flex-col items-center gap-2 rounded-t-lg ${PODIUM_ORDER[place]}`}
     >
-      <span
-        aria-hidden="true"
-        className={`flex shrink-0 items-center justify-center rounded-full bg-bg-surface text-text-primary ring-1 ring-border-subtle ${
+      <ProfileAvatar
+        username={person.username}
+        icon={person.icon}
+        iconSize={first ? 26 : 20}
+        // One ring colour at a time (two would fight in the CSS): ink for
+        // you, Border Subtle for everyone else.
+        className={`bg-bg-surface text-text-primary ${you ? 'ring-2 ring-border-strong' : 'ring-1 ring-border-subtle'} ${
           first ? 'size-14 text-heading lg:size-16' : 'size-11 text-label lg:size-12'
-        } ${you ? 'ring-2 ring-border-strong' : ''}`}
-      >
-        {getInitials(person.username)}
-      </span>
+        }`}
+      />
       <div className="flex w-full min-w-0 flex-col items-center text-center">
         <p className="flex w-full min-w-0 justify-center gap-1 text-label lg:text-body-strong">
-          <span className="sr-only">{`Place ${place}: `}</span>
+          <span className="sr-only">{`Place ${person.rank}: `}</span>
           <span className="truncate" title={person.username}>
             {person.username}
           </span>
@@ -175,9 +181,13 @@ function PodiumPlace({ place, person }) {
       </div>
       <div
         aria-hidden="true"
-        className={`flex w-full items-start justify-center rounded-t-lg pt-2 text-title ${PODIUM_HEIGHT[place]} ${
+        className={`flex w-full items-start justify-center rounded-t-lg pt-2 text-title ${PODIUM_HEIGHT[level]} ${
           first ? 'bg-bg-inverse text-text-on-accent' : 'bg-bg-subtle text-text-primary'
-        } ${you ? 'ring-2 ring-inset ring-border-strong' : ''}`}
+        } ${
+          // Your block's ink ring: inside on Subtle; on the ink block, 2px
+          // outside it so it still shows.
+          you ? (first ? 'ring-2 ring-border-strong ring-offset-2 ring-offset-bg-page' : 'ring-2 ring-inset ring-border-strong') : ''
+        }`}
       >
         {person.rank}
       </div>
@@ -342,9 +352,10 @@ function LeaderboardPage() {
       <>
         <TopLine signedIn={board.signedIn} myRow={myRow} />
         <Podium rows={board.rows} />
-        {/* Everyone after the top three. */}
+        {/* Everyone after the top three. start={4}, so screen readers count
+            on from the podium ("4th" is item 4, not item 1). */}
         {board.rows.length > 3 && (
-          <ol aria-labelledby={HEADING_ID} className="flex flex-col gap-2">
+          <ol start={4} aria-labelledby={HEADING_ID} className="flex flex-col gap-2">
             {board.rows.slice(3).map((person) => (
               <LeaderboardRow key={person.username} person={person} />
             ))}
@@ -357,9 +368,10 @@ function LeaderboardPage() {
             <h2 id="your-place-heading" className="text-label text-text-secondary">
               Your place
             </h2>
-            <ol aria-labelledby="your-place-heading">
+            {/* A list of one, not numbered: the row says your rank. */}
+            <ul aria-labelledby="your-place-heading">
               <LeaderboardRow person={board.ownRowBelow} />
-            </ol>
+            </ul>
           </section>
         )}
       </>
@@ -393,7 +405,7 @@ function LeaderboardPage() {
         <div className="flex w-full flex-col gap-8 p-4 lg:flex-row lg:items-start lg:gap-12 lg:px-[10%] lg:pb-12 lg:pt-8">
           <div className="flex min-w-0 flex-col gap-4 lg:max-w-3xl lg:flex-1">
             {/* tabIndex={-1}: Try again moves focus here. */}
-            <h1 id={HEADING_ID} ref={headingRef} tabIndex={-1} className="text-display outline-none">
+            <h1 id={HEADING_ID} ref={headingRef} tabIndex={-1} className="text-title outline-none lg:text-display">
               Leaderboard
             </h1>
             <p className="text-small text-text-secondary lg:text-body">

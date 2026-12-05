@@ -1,4 +1,5 @@
-import { Pencil, Plus, Star } from 'lucide-react'
+import { Check, Star } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import Button from '../components/Button.jsx'
@@ -93,7 +94,8 @@ function RetryButton({ onClick }) {
 }
 
 // Your points and caches found, as one plain row on the page (no box or
-// tint), with a line saying where points come from. A <dl> pairs each
+// tint), with a line saying where points come from. The caches-found
+// number is Found Green (green only ever means found). A <dl> pairs each
 // number with its words for screen readers ("points: 4"); flex-row-reverse
 // shows the number first. While the finds load it holds its space (an
 // invisible copy), so nothing jumps when they arrive.
@@ -101,7 +103,7 @@ function Summary({ finds, loading }) {
   const { points, found } = journalTotals(finds)
   const stats = [
     { value: points, label: pointsLabel(points) },
-    { value: found, label: foundLabel(found) },
+    { value: found, label: foundLabel(found), found: true },
   ]
   return (
     <div
@@ -112,7 +114,7 @@ function Summary({ finds, loading }) {
         {stats.map((stat) => (
           <div key={stat.label} className="flex flex-row-reverse items-baseline justify-end gap-1.5">
             <dt className="text-small text-text-secondary">{stat.label}</dt>
-            <dd className="text-title text-text-primary tabular-nums">{stat.value}</dd>
+            <dd className={`text-title tabular-nums ${stat.found ? 'text-found' : 'text-text-primary'}`}>{stat.value}</dd>
           </div>
         ))}
       </dl>
@@ -576,7 +578,12 @@ function JournalEntry({ find, onRate, onSaveNote }) {
           </h2>
           <p id={metaId} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             {cache?.location_name && <span className="wrap-anywhere text-small text-text-secondary">{placeName(cache.location_name)}</span>}
-            <span className="text-label text-text-primary">{foundDateText(find.foundAt)}</span>
+            {/* Found Green with a check, like the "Found by you" tag: each
+                entry is a find. */}
+            <span className="inline-flex items-center gap-1 self-center text-label text-found">
+              <Check aria-hidden="true" size={16} strokeWidth={2.75} className="shrink-0" />
+              {foundDateText(find.foundAt)}
+            </span>
           </p>
           {!open && <p className="text-small text-text-primary">Its hider took it down, so its page can’t be opened.</p>}
         </div>
@@ -619,7 +626,7 @@ function JournalEntry({ find, onRate, onSaveNote }) {
         {editing === null && (
           <div className="relative z-10 -mb-1 flex flex-wrap items-center gap-1 border-t border-border-subtle pt-2 contrast-more:border-border-input">
             <button type="button" ref={noteButtonRef} onClick={() => start('note')} className={`${ACTION} -ml-2.5`}>
-              {find.note ? <Pencil aria-hidden="true" size={16} strokeWidth={2} /> : <Plus aria-hidden="true" size={16} strokeWidth={2} />}
+              <ActionIcon action={find.note ? 'edit' : 'add'} size={16} />
               {find.note ? 'Edit note' : 'Add a note'}
               <span className="sr-only"> for {title}</span>
             </button>
@@ -785,7 +792,7 @@ function JournalPage() {
           tabIndex={-1} lets the skip link move focus here. */}
       <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <div className="flex w-full flex-col gap-4 p-4 lg:mx-auto lg:max-w-[768px] lg:gap-5 lg:px-0 lg:pb-12 lg:pt-10">
-          <h1 className="text-display text-text-primary">Your journal</h1>
+          <h1 className="text-title text-text-primary lg:text-display">Your journal</h1>
           {journal.userId === null ? (
             // Signed out: the login dialog opens over the page, and the
             // journal appears once they've logged in (useJournal notices).

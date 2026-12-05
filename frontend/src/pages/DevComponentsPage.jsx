@@ -268,7 +268,7 @@ function DevComponentsPage() {
 
         <Section
           title="FavoriteButton"
-          note="An ink heart (never red). The second, the labelled one and the card share one state: click any of them to toggle (nothing is saved here). The labelled one is for the cache page."
+          note="An ink heart (never red). The second, the labelled one and the card share one state: click any of them to toggle (nothing is saved here). The labelled one isn’t on a page right now (the cache page uses the plain heart, like the map)."
         >
           <State name="Not a favorite">
             <FavoriteButton title="Quad riddle" signedIn saved={false} onToggle={() => {}} cacheId="dev-1" />

@@ -7,15 +7,20 @@
 // "nearby" is measured from the cache's own spot.
 
 import { distanceMeters, formatDistance } from './distance.js'
+import { isPlaceholderUsername } from './profile.js'
 
 export const NEARBY_LIMIT = 3
 
 // The hider's username, or null (no hider on record, or it couldn't load).
+// Also null for the database's stand-in name ("user_" and the start of
+// their id), which isn't a name anyone chose: the page then says just
+// "Hidden on Nov 30."
 export async function loadHiderName(supabase, userId) {
   if (!userId) return null
   const { data, error } = await supabase.from('profiles').select('username').eq('id', userId).maybeSingle()
   if (error) throw error
-  return data?.username ?? null
+  const name = data?.username ?? null
+  return isPlaceholderUsername(name, userId) ? null : name
 }
 
 // The other caches on the map, nearest to this one first, at most limit,

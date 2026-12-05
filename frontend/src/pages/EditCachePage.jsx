@@ -1,4 +1,5 @@
 import { Check, EyeOff, Lock } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import Button from '../components/Button.jsx'
@@ -142,7 +143,7 @@ function LockedCode({ code, onPrint }) {
         </p>
         {code && (
           <div className="pt-1">
-            <Button variant="secondary" fullWidth onClick={onPrint} className="lg:w-fit">
+            <Button variant="secondary" icon="print" fullWidth onClick={onPrint} className="lg:w-fit">
               Print slip
             </Button>
           </div>
@@ -280,8 +281,9 @@ function TakeDownSection({ active, title, onTakeDown, onBringBack, onBack, leave
       to="/my-caches"
       state={{ notice: { kind: done, title } }}
       onClick={(event) => onBack(event, { notice: { kind: done, title } })}
-      className={QUIET_BUTTON}
+      className={`${QUIET_BUTTON} gap-1.5`}
     >
+      <ActionIcon action="back" />
       Back to My caches
     </Link>
   )
@@ -302,6 +304,7 @@ function TakeDownSection({ active, title, onTakeDown, onBringBack, onBack, leave
             variant="secondary"
             fullWidth
             onClick={() => run(onBringBack, 'up', 'Couldn’t put it back on the map. Check your connection and try again.')}
+            icon={working ? 'loading' : 'place'}
             aria-disabled={working || undefined}
             aria-describedby={error ? errorId : undefined}
             className="aria-disabled:cursor-wait lg:w-fit"
@@ -328,7 +331,7 @@ function TakeDownSection({ active, title, onTakeDown, onBringBack, onBack, leave
             It disappears from the map, but stays in the journals of everyone who found it.
           </p>
           <div className={`flex flex-col gap-2 pt-2 lg:flex-row lg:items-center ${changed ? SETTLE : ''}`}>
-            <Button id={TAKE_DOWN_BUTTON_ID} variant="secondary" fullWidth onClick={ask} className="lg:w-fit">
+            <Button id={TAKE_DOWN_BUTTON_ID} variant="secondary" icon="takeDown" fullWidth onClick={ask} className="lg:w-fit">
               Take down cache
             </Button>
             {backButton}
@@ -350,6 +353,7 @@ function TakeDownSection({ active, title, onTakeDown, onBringBack, onBack, leave
                   variant="secondary"
                   fullWidth
                   onClick={() => run(onTakeDown, 'down', 'Couldn’t take it down. Check your connection and try again.')}
+                  icon={working ? 'loading' : 'takeDown'}
                   aria-disabled={working || undefined}
                   aria-describedby={error ? errorId : undefined}
                   className="aria-disabled:cursor-wait lg:w-fit"
@@ -603,7 +607,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
               long name wraps into even lines (text-balance), not one word
               left alone on the last line. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="min-w-0 text-balance wrap-break-word text-title text-text-primary lg:text-section">
+            <h1 className="min-w-0 text-balance wrap-break-word text-title text-text-primary lg:text-display">
               Edit {cache.title}
             </h1>
             {placed && <StatusTag active={active} />}
@@ -623,6 +627,7 @@ function EditCacheForm({ cache, initialHints, edit, onPrintSlip }) {
               <Button
                 to={`/caches/${cache.id}/place`}
                 variant="secondary"
+                icon="place"
                 fullWidth
                 className="sm:ml-6.5 sm:w-fit sm:shrink-0 lg:ml-0"
               >

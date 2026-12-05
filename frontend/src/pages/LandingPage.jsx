@@ -326,13 +326,13 @@ function CachesToFind() {
   )
 }
 
-// White contour rings for the dark band: the same trail-map lines as the
-// hero's, at low strength on ink, so the band reads as part of the map.
+// White contour rings for the red band: the same trail-map lines as the
+// hero's, at low strength, so the band reads as part of the map.
 const BAND_RINGS = Array.from({ length: 14 }, (_, i) => contourRing(0, 0, 90 + i * 40, 2.2 + i * 0.13))
 
-// "Hide one of your own": the page's bold moment, a full-width ink band
-// (Inverse) that turns from finding to hiding. On the left the heading, two
-// lines on what hiding takes, and "Hide a cache" (white Secondary on ink;
+// "Hide one of your own": the page's bold moment, a full-width Husky Red
+// band that turns from finding to hiding. On the left the heading, two
+// lines on what hiding takes, and "Hide a cache" (white Secondary on red;
 // it opens the login dialog for signed-out people). On the right a campus
 // photo (West Village) with an example slip laid over its corner, tilted
 // like paper dropped on the spot, so the slip, the one physical thing the
@@ -343,7 +343,7 @@ function HideYourOwn() {
   return (
     <section
       aria-labelledby="hide-your-own-heading"
-      className="relative isolate overflow-clip bg-bg-inverse text-text-on-accent"
+      className="relative isolate overflow-clip bg-accent text-text-on-accent"
     >
       <svg
         aria-hidden="true"
@@ -359,7 +359,8 @@ function HideYourOwn() {
           <h2 id="hide-your-own-heading" className="text-balance text-display text-text-on-accent lg:text-section">
             Hide one of your own
           </h2>
-          <p className="text-body text-text-on-accent/85 md:text-body-large">
+          {/* Full white (not faded): on red, faded white would drop under 4.5:1. */}
+          <p className="text-body text-text-on-accent md:text-body-large">
             Pick a spot you love on campus and fill in a few hints at home. Print the slip with its secret code, put it
             in a small container, and place it on the map when you’re standing there.
           </p>
@@ -371,8 +372,8 @@ function HideYourOwn() {
           <img
             src="/assets/west-village-residence.jpeg"
             alt="West Village on Northeastern’s campus"
-            width="1200"
-            height="800"
+            width="750"
+            height="500"
             loading="lazy"
             className="aspect-[3/2] w-full rounded-2xl object-cover"
           />
@@ -399,7 +400,8 @@ function ExampleSlip() {
         className="flex flex-col items-center gap-1 border-2 border-dashed border-text-primary px-4 py-4 text-center text-text-primary"
       >
         <p className="font-display text-heading font-bold leading-tight">Husky Hideout</p>
-        <p className="text-tag">Secret code</p>
+        {/* Spaced capitals, like the printed slip and the Hide a cache preview. */}
+        <p className="text-tag uppercase tracking-[2px]">Secret code</p>
         <p className="font-mono text-code tracking-[4px]">K7QMTX</p>
       </div>
     </div>

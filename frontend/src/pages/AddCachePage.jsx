@@ -1,4 +1,5 @@
-import { Check, Copy, Plus, RefreshCw } from 'lucide-react'
+import { Check, Copy, RefreshCw } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import Button from '../components/Button.jsx'
@@ -12,6 +13,7 @@ import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import LoginRequired from '../components/login/LoginRequired.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
+import SlipPreview from '../components/cacheForm/SlipPreview.jsx'
 import TextField from '../components/TextField.jsx'
 import {
   SAVE_TIMEOUT_MS,
@@ -221,11 +223,11 @@ function SlipReady({ cache, onStartAnother }) {
       </div>
       <div className="flex w-full flex-col gap-3">
         {/* Prints just the slip (CacheSlip, at the bottom of the page). */}
-        <Button fullWidth onClick={() => window.print()}>
+        <Button fullWidth icon="print" onClick={() => window.print()}>
           Print the slip
         </Button>
         {/* The one-go path, for someone already standing at the spot. */}
-        <Button to={`/caches/${cache.cacheId}/place`} variant="secondary" fullWidth>
+        <Button to={`/caches/${cache.cacheId}/place`} variant="secondary" icon="place" fullWidth>
           I’m at the spot now
         </Button>
       </div>
@@ -247,7 +249,7 @@ function SlipReady({ cache, onStartAnother }) {
         onClick={onStartAnother}
         className={`-mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-5 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
       >
-        <Plus aria-hidden="true" size={18} />
+        <ActionIcon action="add" />
         Start another cache
       </button>
     </div>
@@ -440,16 +442,19 @@ function AddCachePage() {
   } else if (userId) {
     content = (
       <>
+        {/* Wide screens (xl:): the form, and beside it the slip it makes
+            (SlipPreview), which stays in view while the form scrolls.
+            Narrower screens show the preview at the end of the form. */}
+        <div key={formVersion} className={`flex w-full items-start gap-12 ${ARRIVE}`}>
         <form
-          key={formVersion}
           id={FORM_ID}
           noValidate
           onSubmit={handleSubmit}
           onKeyDown={moveToNextField}
-          className={`flex w-full flex-col gap-7 lg:max-w-[40rem] ${ARRIVE}`}
+          className="flex w-full min-w-0 flex-col gap-7 lg:max-w-[40rem]"
         >
           <div className="flex flex-col gap-3">
-            <h1 id={HEADING_ID} tabIndex={-1} className="text-title text-text-primary outline-none lg:text-section">
+            <h1 id={HEADING_ID} tabIndex={-1} className="text-title text-text-primary outline-none lg:text-display">
               Hide a cache
             </h1>
             <p className="text-small text-text-secondary lg:text-body">
@@ -478,6 +483,7 @@ function AddCachePage() {
                 <Button
                   to={`/caches/${waiting.latest.id}/place`}
                   variant="secondary"
+                  icon="place"
                   fullWidth
                   className="sm:w-fit sm:shrink-0"
                 >
@@ -512,6 +518,14 @@ function AddCachePage() {
           </FormSection>
           <HintsSection hints={form.hints} onChange={(value) => update('hints', value)} />
           <SecretCodeSection code={form.secretCode} onChangeCode={(value) => update('secretCode', value)} />
+          {/* Below xl: the slip preview at the end of the form, with the
+              name and code it shows both filled in above it. */}
+          <SlipPreview
+            title={form.title}
+            code={form.secretCode}
+            headingId="slip-preview-heading-inline"
+            className="flex xl:hidden"
+          />
           {/* Desktop: the buttons sit right under the form, with any save
               problem just above them. */}
           <div className="hidden flex-col gap-3 lg:flex">
@@ -524,6 +538,17 @@ function AddCachePage() {
             </div>
           </div>
         </form>
+        {/* As tall as the form, so the preview can stay in view while it
+            scrolls. It starts level with the page heading (pt-1 lines "Your
+            slip" up with it optically), so nothing above the form (the
+            "waiting to be placed" card, a longer intro) can knock it out of
+            line. */}
+        <div className="hidden w-[22rem] shrink-0 self-stretch pt-1 xl:block">
+          <div className="sticky top-8">
+            <SlipPreview title={form.title} code={form.secretCode} />
+          </div>
+        </div>
+        </div>
         {/* Phones: "Get your slip" is pinned to the bottom of the screen,
             with any save problem right above it, where it's seen. */}
         <div className="sticky bottom-0 z-20 -mx-4 mt-auto flex flex-col gap-3 border-t border-border-subtle bg-bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] contrast-more:border-border-input lg:hidden">

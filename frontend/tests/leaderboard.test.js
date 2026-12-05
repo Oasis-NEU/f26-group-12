@@ -19,7 +19,7 @@ function fakeClient(result) {
 test('it calls the leaderboard function with the limit and maps the rows', async () => {
   const { calls, client } = fakeClient({
     data: [
-      { rank: 1, username: 'maya_c', points: 21, finds: 8, is_me: false, in_top: true },
+      { rank: 1, username: 'maya_c', points: 21, finds: 8, is_me: false, in_top: true, avatar_icon: 'paw' },
       // Postgres numbers can arrive as strings.
       { rank: '2', username: 'theo.r', points: '14', finds: '6', is_me: true, in_top: true },
     ],
@@ -27,8 +27,9 @@ test('it calls the leaderboard function with the limit and maps the rows', async
   })
   assert.deepEqual(await loadLeaderboard(client, 50), {
     rows: [
-      { rank: 1, username: 'maya_c', points: 21, finds: 8, isMe: false },
-      { rank: 2, username: 'theo.r', points: 14, finds: 6, isMe: true },
+      // No avatar_icon (the function from before profile icons): initials.
+      { rank: 1, username: 'maya_c', icon: 'paw', points: 21, finds: 8, isMe: false },
+      { rank: 2, username: 'theo.r', icon: null, points: 14, finds: 6, isMe: true },
     ],
     ownRowBelow: null,
   })
@@ -49,7 +50,7 @@ test('your own row from outside the top comes back separately, with its real ran
     board.rows.map((row) => row.username),
     ['a', 'b'],
   )
-  assert.deepEqual(board.ownRowBelow, { rank: 137, username: 'me', points: 1, finds: 1, isMe: true })
+  assert.deepEqual(board.ownRowBelow, { rank: 137, username: 'me', icon: null, points: 1, finds: 1, isMe: true })
 })
 
 test('rows are split by in_top, not by counting', async () => {
@@ -102,11 +103,15 @@ test('no answer in time is an error, so the page can offer Try again', async () 
 
 test('rows only ever carry the totals the page shows', async () => {
   const { client } = fakeClient({
-    data: [{ rank: 1, username: 'a', points: 3, finds: 1, is_me: false, in_top: true, id: 'should-not-pass-through' }],
+    data: [
+      { rank: 1, username: 'a', points: 3, finds: 1, is_me: false, in_top: true, id: 'should-not-pass-through', avatar_icon: '<img>' },
+    ],
     error: null,
   })
   const { rows } = await loadLeaderboard(client)
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['finds', 'isMe', 'points', 'rank', 'username'])
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['finds', 'icon', 'isMe', 'points', 'rank', 'username'])
+  // Only a known icon name gets through; anything else is initials.
+  assert.equal(rows[0].icon, null)
 })
 
 test('your rank line, finds and points read naturally', () => {

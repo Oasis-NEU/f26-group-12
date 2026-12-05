@@ -4,7 +4,7 @@ import FavoriteButton from '../components/FavoriteButton.jsx'
 import MapPin from '../components/MapPin.jsx'
 import { FOCUS_RING } from '../components/focusRing.js'
 import SiteHeader from '../components/SiteHeader.jsx'
-import { cachePhotoUrl } from '../lib/cachePhoto.js'
+import { cachePhotoUrl, sitePhotoCredit } from '../lib/cachePhoto.js'
 import { useCacheDetail } from '../lib/useCacheDetail.js'
 import { useCacheExtras } from '../lib/useCacheExtras.js'
 import { useSavedCaches } from '../lib/useSavedCaches.js'
@@ -16,6 +16,7 @@ import HintTrail from './cacheDetail/HintTrail.jsx'
 import {
   BackLink,
   CachePhoto,
+  PhotoCredit,
   CacheTitle,
   Description,
   DirectionsLink,
@@ -121,14 +122,21 @@ function CacheDetails({ cacheId, detail }) {
                   <MapPin found={found} className="absolute bottom-3 left-3 lg:bottom-5 lg:left-5" />
                 )}
               </div>
-              {/* The labelled Favorite button sits right after the name (on a
-                  long name it drops to the next line). Not on a taken-down
+              {/* Commons photos are credited, as their licence asks. */}
+              {hasPhoto && !showMap && sitePhotoCredit(cache.image) && (
+                <div className="-mt-2 lg:-mt-3">
+                  <PhotoCredit credit={sitePhotoCredit(cache.image)} />
+                </div>
+              )}
+              {/* The heart sits right after the name, the same 40px heart as
+                  the map's cards (no words; it's named "Favorite <cache>" for
+                  screen readers). A long name wraps beside it, so the heart
+                  stays at the top right of the name. Not on a taken-down
                   cache, which can't be hunted. */}
-              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+              <div className="flex items-start gap-x-2">
                 <CacheTitle cache={cache} className="min-w-0 text-display lg:text-section" />
                 {cache.is_active && (
                   <FavoriteButton
-                    labelled
                     title={cache.title}
                     saved={saved.isSaved(cache.id)}
                     signedIn={detail.signedIn}
@@ -136,7 +144,7 @@ function CacheDetails({ cacheId, detail }) {
                     onToggle={(source) => saved.toggle(cache.id, source)}
                     error={saved.error}
                     cacheId={cache.id}
-                    className="lg:mt-2"
+                    className="mt-0.5 shrink-0 lg:mt-1.5"
                   />
                 )}
               </div>
@@ -159,8 +167,10 @@ function CacheDetails({ cacheId, detail }) {
               <HiddenBy name={extras.hiderName} placedAt={cache.placed_at} />
               {cache.is_active && <DirectionsLink cache={cache} />}
               {/* The next caches to go for, once this one's found (or not).
-                  Not on a taken-down cache's page. */}
-              {cache.is_active && extras.loaded && <NearbyCaches caches={extras.nearby} />}
+                  Not on a taken-down cache's page. Desktop: here, under the
+                  description (the hints card is beside it). Phones: after the
+                  hints instead (below), so the hunt comes first. */}
+              {cache.is_active && extras.loaded && <NearbyCaches caches={extras.nearby} className="hidden lg:flex" />}
             </div>
 
             {/* The hints and the find action: the page's main task, so a section
@@ -197,6 +207,10 @@ function CacheDetails({ cacheId, detail }) {
                       bar stays small and doesn't cover the screen. */}
                   {help}
               </section>
+            )}
+            {/* Phones: the nearby caches, after the hints (see above). */}
+            {cache.is_active && extras.loaded && (
+              <NearbyCaches caches={extras.nearby} headingId="nearby-heading-phone" className="flex lg:hidden" />
             )}
           </div>
         </div>

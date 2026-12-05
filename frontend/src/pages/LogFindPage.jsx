@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Plus } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import chevronLeft from '../assets/figma/chevron-left.svg'
@@ -143,7 +143,7 @@ function SecretCodeField({ value, onChange, error }) {
 
 // The optional journal note: a 112px box, same look as a text field. Near
 // its limit it says how many characters are left.
-function NoteField({ value, onChange }) {
+function NoteField({ value, onChange, autoFocus = false }) {
   const id = useId()
   const left = NOTE_MAX_LENGTH - value.length
   return (
@@ -158,6 +158,7 @@ function NoteField({ value, onChange }) {
         placeholder="What was it like?"
         maxLength={NOTE_MAX_LENGTH}
         rows={4}
+        autoFocus={autoFocus}
         aria-describedby={`${id}-left`}
         className={`min-h-28 w-full resize-y rounded-lg border border-border-input bg-bg-surface px-4 py-3 text-body text-text-primary placeholder:text-text-secondary ${FOCUS_RING}`}
       />
@@ -211,6 +212,9 @@ function FoundPin() {
 function JournalNotes({ cacheId, userId }) {
   const [rating, setRating] = useState(0)
   const [note, setNote] = useState('')
+  // The note box stays tucked behind "Add a note" until asked for, so the
+  // screen stays calm: the stars are one tap, the note is a choice.
+  const [writing, setWriting] = useState(false)
   // 'idle' | 'saving' | 'saved' | 'error'
   const [status, setStatus] = useState('idle')
   const hasSomething = rating > 0 || note.trim() !== ''
@@ -242,7 +246,7 @@ function JournalNotes({ cacheId, userId }) {
         <h2 id="journal-notes-title" className="text-heading text-text-primary">
           Add it to your journal
         </h2>
-        <p className="text-small text-text-secondary">Optional. Rate the cache and say how it went.</p>
+        <p className="text-small text-text-secondary">Optional. Rate the cache, and add a note if you like.</p>
       </div>
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-4">
@@ -269,13 +273,27 @@ function JournalNotes({ cacheId, userId }) {
           label="Your rating"
         />
       </div>
-      <NoteField
-        value={note}
-        onChange={(value) => {
-          setNote(value)
-          edited()
-        }}
-      />
+      {writing ? (
+        <NoteField
+          value={note}
+          autoFocus
+          onChange={(value) => {
+            setNote(value)
+            edited()
+          }}
+        />
+      ) : (
+        // A quiet button (no outline; fills Subtle on hover): the note box
+        // opens in its place, with the cursor in it.
+        <button
+          type="button"
+          onClick={() => setWriting(true)}
+          className={`-mx-2 flex h-10 w-fit cursor-pointer items-center gap-2 rounded-lg px-2 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
+        >
+          <Plus aria-hidden="true" size={18} />
+          Add a note
+        </button>
+      )}
       {hasSomething && (
         <Button
           type="submit"
@@ -460,7 +478,8 @@ function StandingRow({ person, standing }) {
 // The points: what the find earned, big ("+3" in Display, the heading's
 // size, with "points" in Title), and why (its difficulty, as bars), then
 // the slice of the leaderboard around you, so the climb is people you just
-// passed, not only a number. Without the board (it didn't load in time, or
+// passed, not only a number. (No link to the full board here: the screen's
+// two ways on are the map and the journal.) Without the board (it didn't load in time, or
 // your row isn't on it yet) it's just the first part.
 function PointsEarned({ earned, standing }) {
   return (
@@ -497,14 +516,6 @@ function PointsEarned({ earned, standing }) {
           ))}
         </ol>
       )}
-      {/* A quiet button (no outline; fills Subtle on hover), under the
-          board it opens. The page's Primary and Secondary stay at the end. */}
-      <Link
-        to="/leaderboard"
-        className={`flex h-12 w-full items-center justify-center rounded-lg px-5 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
-      >
-        {standing ? 'See the full leaderboard' : 'See the leaderboard'}
-      </Link>
     </div>
   )
 }

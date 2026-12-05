@@ -14,7 +14,7 @@ Core:
 - Add a cache with a difficulty rating (1–5)
 - Map of campus/Boston showing existing caches
 - Find a cache and log it (confirmed with a secret code, see Decisions)
-- Cache page extras (2026-12-04): "Hidden by <username> on <date>" under the description, and "Nearby caches" (the 3 nearest, with distances) after "Get directions". No public find count (see the cache_ratings decision).
+- Cache page extras (2026-12-04): "Hidden by <username> on <date>" under the description (just "Hidden on <date>." when the hider still has the database's stand-in "user_…" name), and "Nearby caches" (the 3 nearest, with distances) after "Get directions" (on phones, after the hints instead, so the hunt comes first). No public find count (see the cache_ratings decision).
 - Hints per cache (up to 3, revealed in order)
 - Journal of each user's finds with difficulty and star rating, plus their points and caches found. Ratings ("Rate it" / "Change rating") and journal notes ("Add a note" / "Edit note") can be added or changed in place in the journal; only that one column is saved.
 - Rate caches after finding them
@@ -23,11 +23,11 @@ Core:
 - Account menu, and people need a way to log out.
 - Automatic secret codes for every cache before it's saved.
 - Success screen where person hiding the cache has to see code so they can put it on the slip.
-- Hiding a cache takes two steps (2026-12-03), because the printer is at home and the hiding spot isn't. Step 1, Hide a cache (`/caches/new`): name, description, difficulty, hints and the secret code, then "Get your slip" saves it off the map ("Your slip is ready": the code with a copy button, "Print the slip", "I’m at the spot now" and "Start another cache"). Step 2, Place your cache (`/caches/:cacheId/place`): the pin or "Use my current location", the place name and an optional photo, then "Put it on the map" ("Cache hidden!"). In between it waits in My caches under "Ready to place" (with "Place it", "Print slip" and "Remove from list"), and Hide a cache offers to place it ("Place it" for one, "See caches to place" for several). Edit cache can change an unplaced cache's name, description, difficulty and hints (not its spot or photo) and links to "Place it"; the cache page says it isn't on the map yet.
+- Hiding a cache takes two steps (2026-12-03), because the printer is at home and the hiding spot isn't. Step 1, Hide a cache (`/caches/new`): name, description, difficulty, hints and the secret code (on wide screens a live preview of the slip sits beside the form), then "Get your slip" saves it off the map ("Your slip is ready": the code with a copy button, "Print the slip", "I’m at the spot now" and "Start another cache"). Step 2, Place your cache (`/caches/:cacheId/place`): the pin or "Use my current location", the place name and an optional photo, then "Put it on the map" ("Cache hidden!"). In between it waits in My caches under "Ready to place" (with "Place it", "Print slip" and "Remove from list"), and Hide a cache offers to place it ("Place it" for one, "See caches to place" for several). Edit cache can change an unplaced cache's name, description, difficulty and hints (not its spot or photo) and links to "Place it"; the cache page says it isn't on the map yet.
 - Print a slip: the cache's name, its code and one line telling finders what to do (no QR code until the site is deployed)
 - Page not found for unfindable pages
-- My caches page (`/my-caches`): the caches you've hidden in groups: "Ready to place" (a slip but no spot yet, with "Place it" and "Print slip"; only when there are some), "On the map" and "Taken down", each cache with its place, the day it was hidden, how many people found it and its average rating. On the map: "Edit" and "Print slip", which prints the same slip as "Cache hidden!" (the code is loaded from `cache_secrets` only when it's pressed; the list never selects it). Taken down: "Edit" (where it goes back on the map) and "Remove from list", which clears it off the page with an "Undo" (it sets `caches.archived`; nothing is deleted). Removed caches sit behind "Show removed caches", each with "Put back in list".
-- Profile page (`/profile`): your own account. Your initials, username, the email you log in with and when you joined, with "Edit username" (in place; same rules as sign-up, and a taken name says so). An account still on the database's stand-in name (`user_` and the start of its id) is asked to choose one. Then your points (with your leaderboard place), caches found and caches hidden, each a row that opens the Leaderboard, the Journal or My caches; your last find (the cache's name links to it); with no finds yet, "Find a cache" to the map; "Change password" (in place: your current password, checked first by logging in with it again, then the new one, at least 8 characters; saving logs out your other devices; "Forgot it? Email me a reset link" sends the usual reset email to your address); and "Log out". It opens from "Profile" in the account menu and the phone menu, and a new username shows in the header straight away.
+- My caches page (`/my-caches`): the caches you've hidden in groups: "Ready to place" (a slip but no spot yet, with "Place it" and "Print slip"; only when there are some), "On the map" and "Taken down", each cache with its place, the day it was hidden, how many people found it and its average rating. On the map: "Edit" and "Print slip", which prints the same slip as "Cache hidden!" (the code is loaded from `cache_secrets` only when it's pressed; the list never selects it). Taken down: "Edit" (where it goes back on the map) and "Remove from list", which clears it off the page with an "Undo" (it sets `caches.archived`; nothing is deleted). Removed caches sit behind a "Removed caches" toggle, each with "Put back in list".
+- Profile page (`/profile`): your own account. Your profile icon (or initials), username and when you joined. Pressing your circle opens a "Profile icon" dialog: your initials or one of eight outdoor icons, shown in the header, on Profile and on the leaderboard (no photo uploads, so nothing on the public leaderboard needs checking). At the end, an Account card (like a phone's settings) with rows for your username ("Edit", in place; same rules as sign-up, and a taken name says so). An account still on the database's stand-in name (`user_` and the start of its id) is asked to choose one. Then your points (with your leaderboard place), caches found and caches hidden, each a row that opens the Leaderboard, the Journal or My caches; your last find (the cache's name links to it); with no finds yet, "Find a cache" to the map. The Account card's other rows: the email you log in with ("Change": Supabase emails a confirmation link to the new address, and with secure email change to the current one too; it changes only once confirmed, and the row shows the address it's waiting on; coming back from a link that expired or failed, the row says so in red and offers to change it again, and after the first of the two secure-change links it says to open the other one: `lib/emailLink.js`), your password ("Change", in place: your current password, checked first by logging in with it again, then the new one, at least 8 characters; saving logs out your other devices; "Forgot it? Email me a reset link" sends the usual reset email to your address), and "Log out". It opens from "Profile" in the account menu and the phone menu, and a new username or icon shows in the header straight away.
 - Edit cache (`/caches/:cacheId/edit`), using the same form pieces as Hide a cache (`components/cacheForm/`). The secret code is shown locked, with "Print slip" (the shared slip). "Take down cache" asks first, in the page ("Take it down?"), then sets `is_active = false`; a taken-down cache has "Put it back on the map" (`is_active = true`). Caches are never deleted. With unsaved changes, closing the tab and "Cancel" ask first (header links don't yet; see decisions).
 - Favorites: an ink heart on each cache card, the map's popup and phone card, and a labelled "Favorite" button on the cache page; a "Favorites" map filter. Found caches stay favorites. Stored in `saved_caches`. (A Favorites tab in the Journal comes with the Journal rebuild.)
 - Landing page (`/`, the home page): a "Hide and find caches around campus" kicker, the headline and student-written intro with "Find a cache" and "Hide a cache", the Snell Library photo, "How it works" in three steps (a trail down the page on phones, across it on desktop), and a small footer for this page only (what HuskyCache is, links to Map, Hide a cache, Journal and Leaderboard, and the GitHub repo). It loads no data. No made-up stats, sample caches or cache row; no About or Contact links until those pages exist. Under the steps (2026-12-04), "Caches to find": the three newest caches on the map, with "See all N on the map"; then a dark "Hide one of your own" band with an example slip over the West Village photo.
@@ -106,7 +106,8 @@ The SQL copy of the schema lives at `supabase/schema.sql`. Update it whenever a 
 |---|---|---|
 | id | uuid | PK, FK → `auth.users.id` (on delete cascade), no default |
 | username | text | unique, required, not blank, at most 30 characters (`username_length` check) |
-| avatar_url | text | optional |
+| avatar_url | text | optional; not used, and the site can't change it |
+| avatar_icon | text | optional: the profile icon picked on Profile, one of `paw`, `compass`, `tree`, `tent`, `mountain`, `leaf`, `bird`, `binoculars` (`avatar_icon_choice` check; must match `PROFILE_ICON_IDS` in `frontend/src/lib/profileIcon.js`); null means initials. Added by `supabase/changes/2026-12-04_profile-icons.sql` (applied 2026-12-04) |
 
 A profile is created automatically on signup by the `on_auth_user_created` trigger (function `handle_new_user`). It uses the `username` passed in `signUp({ options: { data: { username } } })`, or a placeholder like `user_1a2b3c4d`. The frontend never inserts profiles itself.
 
@@ -198,7 +199,7 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 | `my_cache_stats()` | for each of your own caches (taken-down ones too): how many people found it and its average rating. Totals only, never who. For My caches. | rows of `{ cache_id, find_count, average_rating, rating_count }` |
 | `update_cache(p_cache_id, p_title, p_latitude, p_longitude, p_difficulty, p_description, p_location_name, p_hints, p_change_image, p_image)` | Edit cache's save: the cache's details, photo and hints (replaced; up to 3, blanks skipped) all or nothing. The photo only changes when `p_change_image` is true (to `p_image`, an uploaded photo's path; null removes it). Runs with your own permissions, so only on your own cache; raises "Nothing was saved." otherwise. Doesn't touch the code or `is_active`. Photo arguments added in `supabase/changes/2026-12-03_cache-photos.sql`. | nothing |
 | `cache_ratings(p_cache_ids)` | each active cache's average rating (one decimal, `null` if unrated) and number of ratings. Totals only, never who rated what or how many found it. Leave `p_cache_ids` out for every cache. | rows of `{ cache_id, average_rating, rating_count }` |
-| `leaderboard(p_limit)` | everyone with at least one find, ranked by points (their finds' `points` added up; taken-down caches still count). Ties share a rank (1, 2, 2, 4). The top `p_limit` people (default 50, at most 100; on equal points, whoever reached that score first makes the list, then username), with `in_top` true, plus your own row last (`in_top` false) if you're logged in and outside the top. No user ids: `is_me` marks your row. Never says which caches anyone found, or when. Added in `supabase/changes/2026-11-27_leaderboard.sql`; adds up `finds.points` since 2026-12-02. | rows of `{ rank, username, points, finds, is_me, in_top }` |
+| `leaderboard(p_limit)` | everyone with at least one find, ranked by points (their finds' `points` added up; taken-down caches still count). Ties share a rank (1, 2, 2, 4). The top `p_limit` people (default 50, at most 100; on equal points, whoever reached that score first makes the list, then username), with `in_top` true, plus your own row last (`in_top` false) if you're logged in and outside the top. No user ids: `is_me` marks your row. Never says which caches anyone found, or when. Added in `supabase/changes/2026-11-27_leaderboard.sql`; adds up `finds.points` since 2026-12-02; returns each person's `avatar_icon` too since `2026-12-04_profile-icons.sql` (applied 2026-12-04). | rows of `{ rank, username, points, finds, is_me, in_top, avatar_icon }` |
 
 `log_find` errors have friendly messages you can show directly with `error.message`: already logged ("You've already logged this cache!"), inactive cache, or trying to log a cache you hid yourself. A wrong code isn't an error (an error would undo saving the wrong try); it comes back as a status, and `lib/logFind.js` turns it into one for the page.
 
@@ -222,6 +223,14 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 - **Difficulty is always bars + "Difficulty N"; ratings are always stars.**
 - **Map filters (All / To find / My finds) are about the logged-in user's finds.**
   Hidden when logged out. Found caches show a checkmark.
+- **Each page loads its own code (2026-12-05).** `App.jsx` loads the landing
+  page with the app and every other page with `lazyPage` (`lib/lazyPage.js`,
+  React's `lazy`), so the first visit downloads about a third less (574 KB
+  instead of 841 KB, before gzip). Once the first page is up, the rest are
+  fetched quietly while the browser is idle, so moving between pages stays
+  instant. While a page's code arrives, `components/PageLoading.jsx` shows
+  the header over an empty page. If a deploy has replaced the page files an
+  open tab asks for, it reloads once to get the new version.
 - **Success screens ("Cache hidden!", "Find logged!") are page states, not routes.**
 - **Search lives in the header** (desktop) and in the address bar as
   `/map?q=…`, so it's shared with the map's own search box (phones), survives
@@ -301,7 +310,7 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
   deleted (their finds stay in journals and points), so removing one only
   sets `caches.archived`, which only My caches reads. It's for taken-down
   caches only (the database keeps any cache on the map listed), has an
-  "Undo" in its place, and "Show removed caches" brings any of them back.
+  "Undo" in its place, and the "Removed caches" toggle brings any of them back.
   The Profile page still counts removed caches among the caches you've
   hidden.
 - **Maps are MapLibre + OpenFreeMap, not Google Maps** (2026-12-02, team
@@ -368,7 +377,7 @@ All of them except `cache_ratings` and `leaderboard` need a logged-in user; thos
 
 | table | who can read | who can change |
 |---|---|---|
-| `profiles` | anyone | users change only their own username (the only column they can update); created only by the signup trigger |
+| `profiles` | anyone | users change only their own username and profile icon (the only columns they can update); created only by the signup trigger |
 | `caches` | anyone sees active caches; creators also see their own inactive ones (and unplaced ones) | add via `start_cache` / `create_cache` only, place via `place_cache`; creators edit their own; **nobody can delete** |
 | `cache_secrets` | only the cache's creator | written only by `start_cache` / `create_cache`; locked after saving |
 | `hints` | anyone who can see the cache | the cache's creator can add, edit, remove |
@@ -381,7 +390,7 @@ Still to do:
 - Messages policies, once messaging is built.
 - Sign-up is open to any email (decided 2026-12-02), so someone can still farm points with a second account; the daily and wrong-code limits only slow it down.
 
-Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is applied (2026-12-03). The live database had lost SELECT and UPDATE on `profiles` (not from any change file), so the Profile page couldn't load and the account menu showed no name; it restores them, with UPDATE on `username` only.
+Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is applied (2026-12-03). The live database had lost SELECT and UPDATE on `profiles` (not from any change file), so the Profile page couldn't load and the account menu showed no name; it restores them, with UPDATE on `username` only. `2026-12-04_profile-icons.sql` (applied 2026-12-04) adds `avatar_icon` to that UPDATE.
 
 My caches: `supabase/changes/2026-12-03_my-caches-remove-from-list.sql` is applied (2026-12-03): `caches.archived`, its trigger and the owners' UPDATE on it.
 

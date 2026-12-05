@@ -6,7 +6,8 @@ import { useLoginDialog } from './loginDialogContext.js'
 // find, Journal). The page stays where it is and the login dialog opens
 // over it straight away. If they close the dialog, this calm message is
 // what's left, with a "Log in" button to open it again, so nobody is
-// trapped. Once they log in, the page notices by itself and carries on.
+// trapped (Secondary while the dialog is open, so only the dialog's button
+// is red). Once they log in, the page notices by itself and carries on.
 //
 // Props:
 //   heading    the page's heading for this state ("Log in to hide a cache"),
@@ -21,7 +22,7 @@ import { useLoginDialog } from './loginDialogContext.js'
 //   children   one or two sentences saying why an account is needed
 
 function LoginRequired({ heading, headingId, task, onLoggedIn, children, className = '' }) {
-  const { openLogin } = useLoginDialog()
+  const { openLogin, isOpen } = useLoginDialog()
   const buttonRef = useRef(null)
   // The latest onLoggedIn, read only after logging in (not while drawing).
   const onLoggedInRef = useRef(onLoggedIn)
@@ -54,7 +55,16 @@ function LoginRequired({ heading, headingId, task, onLoggedIn, children, classNa
         </h1>
       )}
       <p className="text-body text-text-primary">{children}</p>
-      <Button ref={buttonRef} onClick={open} aria-haspopup="dialog" fullWidth className="lg:w-fit">
+      {/* Secondary while the dialog is open (its own red button is the one
+          to press), red again once it's closed. */}
+      <Button
+        ref={buttonRef}
+        variant={isOpen ? 'secondary' : 'primary'}
+        onClick={open}
+        aria-haspopup="dialog"
+        fullWidth
+        className="lg:w-fit"
+      >
         Log in
       </Button>
     </div>

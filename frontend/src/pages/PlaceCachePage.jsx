@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon.jsx'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import Button from '../components/Button.jsx'
@@ -102,7 +102,7 @@ function CacheHidden({ cache }) {
         to="/caches/new"
         className={`-mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-lg px-5 text-label text-text-primary hover:bg-bg-subtle active:scale-97 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
       >
-        <Plus aria-hidden="true" size={18} />
+        <ActionIcon action="add" />
         Hide another cache
       </Link>
     </div>
@@ -231,7 +231,7 @@ function PlaceCacheForm({ cache, place, onPlaced, onSignedOut }) {
         className="flex w-full flex-col gap-7 lg:max-w-[40rem]"
       >
         <div className="flex flex-col gap-3">
-          <h1 id={HEADING_ID} tabIndex={-1} className="text-title text-text-primary outline-none lg:text-section">
+          <h1 id={HEADING_ID} tabIndex={-1} className="text-title text-text-primary outline-none lg:text-display">
             Place your cache
           </h1>
           <p className="text-small text-text-secondary lg:text-body">

@@ -1,4 +1,4 @@
-import { List, LocateFixed, Map as MapIcon, MapPin as PlaceIcon, Minus, Plus, Signpost, University, X } from 'lucide-react'
+import { ChevronUp, List, LocateFixed, Map as MapIcon, MapPin as PlaceIcon, Minus, Plus, Signpost, University, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Marker, useMap } from 'react-map-gl/maplibre'
 import { useSearchParams } from 'react-router'
@@ -92,6 +92,13 @@ function countText(count, filter, searching) {
   if (filter === 'my-finds') return `${count} found by you`
   if (filter === 'favorites') return count === 1 ? '1 favorite' : `${count} favorites`
   return count === 1 ? '1 cache' : `${count} caches`
+}
+
+// The order the list is in, for the phone map's bar (orderCaches's sortedBy).
+function orderText(sortedBy) {
+  if (sortedBy === 'near') return 'Nearest first'
+  if (sortedBy === 'you') return 'Nearest to you first'
+  return 'Newest first'
 }
 
 // What screen readers hear for a pin: its name, difficulty and, for
@@ -265,11 +272,12 @@ function SearchField({ value, onChange, onPickAddress }) {
   )
 }
 
-// The chip look: 32px, 8px corners. Selected is the dark Inverse fill.
+// The chip look: 40px (big enough for a thumb outdoors, and the same as
+// the Journal's tabs), 8px corners. Selected is the dark Inverse fill.
 // Pressing shrinks it to 97% and the fill eases (150ms), like the Journal's
 // tabs; with reduced motion it still shrinks, just without the animation.
 function chipClass(selected) {
-  return `flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-label active:scale-97 motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${
+  return `flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-label active:scale-97 motion-safe:transition-[background-color,color,scale] motion-safe:duration-150 motion-safe:ease-out ${
     selected
       ? 'border-bg-inverse bg-bg-inverse text-text-on-accent'
       : 'border-border-strong bg-bg-surface text-text-primary hover:bg-bg-subtle'
@@ -622,6 +630,31 @@ function PinPopup({ cache, rating, save, position, distance, found, signedIn, to
         </section>
       </div>
     </Marker>
+  )
+}
+
+// Phones showing the map, with no pin picked: a bar along the bottom that
+// says how many caches there are and in what order ("7 caches", "Newest
+// first"), and opens the list, so the list is one tap away from where the
+// thumb already is. It's one big button (64px), white like the cache card
+// that takes its place when a pin is picked, with the Overlay Up shadow.
+function ListBar({ count, filter, searching, sortedBy, onOpen }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`relative z-20 flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-t-2xl bg-bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 text-left shadow-overlay-up active:bg-bg-subtle contrast-more:border-t contrast-more:border-border-input motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out lg:hidden ${FOCUS_RING}`}
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-body-strong text-text-primary">{countText(count, filter, searching)}</span>
+        <span className="text-small text-text-secondary">{orderText(sortedBy)}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-label text-text-primary">
+        <List aria-hidden="true" size={18} />
+        Show the list
+        <ChevronUp aria-hidden="true" size={18} />
+      </span>
+    </button>
   )
 }
 
@@ -1079,7 +1112,7 @@ function MapPage() {
         >
           {/* The page heading, set like a place label. Over the phone map
               there's no room for it, so there it's for screen readers only. */}
-          <h1 className={`text-display text-text-primary lg:text-title ${floating ? 'max-lg:sr-only' : ''}`}>
+          <h1 className={`text-title text-text-primary ${floating ? 'max-lg:sr-only' : ''}`}>
             Caches near campus
           </h1>
           <SearchField value={search} onChange={setSearch} onPickAddress={pickAddress} />
@@ -1273,6 +1306,19 @@ function MapPage() {
             )}
           </div>
 
+          {/* Phones, nothing picked: the bar that opens the list. */}
+          {mapReady && !selectedCache && !isDesktop && visibleCaches.length > 0 && (
+            <ListBar
+              count={visibleCaches.length}
+              filter={activeFilter}
+              searching={Boolean(search.trim())}
+              sortedBy={sortedBy}
+              onOpen={() => {
+                setSwapped(true)
+                setPhoneView('list')
+              }}
+            />
+          )}
           {mapReady && selectedCache && (
             <SelectedCacheCard
               cache={selectedCache}

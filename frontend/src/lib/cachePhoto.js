@@ -33,6 +33,42 @@ export const PHOTO_SIZES = {
 const STORAGE_PHOTO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/
 const SITE_PHOTO = /^\/assets\/[a-z0-9-]+\.(jpe?g|png|webp)$/
 
+// Site photos from Wikimedia Commons, which their licences (CC BY-SA) ask
+// us to credit wherever they're shown large: the cache page writes this
+// under the photo. Photos the team took themselves aren't listed.
+export const SITE_PHOTO_CREDITS = {
+  '/assets/centennial-common.jpeg': {
+    author: 'Piotrus',
+    license: 'CC BY-SA 3.0',
+    page: 'https://commons.wikimedia.org/wiki/File:Centennial_Common,_Northeastern_University.jpg',
+  },
+  '/assets/curry-student-center.jpeg': {
+    author: 'Edward Orde',
+    license: 'CC BY-SA 4.0',
+    page: 'https://commons.wikimedia.org/wiki/File:Curry_Student_Center_West_Entrance.jpg',
+  },
+  '/assets/marino-center.jpeg': {
+    author: 'CarpenterNorth',
+    license: 'CC BY-SA 4.0',
+    page: 'https://commons.wikimedia.org/wiki/File:Marino_Recreation_Center.jpg',
+  },
+  '/assets/isec-bridge.jpeg': {
+    author: 'Edward Orde',
+    license: 'CC BY-SA 4.0',
+    page: 'https://commons.wikimedia.org/wiki/File:Northeastern_ISEC_from_bridge.jpg',
+  },
+  '/assets/matthews-arena.jpeg': {
+    author: 'Nusportsinfo',
+    license: 'CC BY-SA 3.0',
+    page: 'https://commons.wikimedia.org/wiki/File:MatthewsArenaExterior2009.jpg',
+  },
+}
+
+// The credit for a cache's photo ({ author, license, page }), or null.
+export function sitePhotoCredit(image) {
+  return (typeof image === 'string' && SITE_PHOTO_CREDITS[image]) || null
+}
+
 export function isStoragePhoto(image) {
   return typeof image === 'string' && STORAGE_PHOTO.test(image)
 }

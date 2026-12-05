@@ -1,7 +1,10 @@
+import { profileIconId } from './profileIcon.js'
+
 // The leaderboard, from the leaderboard database function
 // (supabase/changes/2026-11-27_leaderboard.sql). Each person can only read
 // their own finds, so the database adds everyone's points up and returns
-// totals only: rank, username, points and number of finds. No user ids and
+// totals only: rank, username, profile icon (since
+// 2026-12-04_profile-icons.sql), points and number of finds. No user ids and
 // never which caches anyone found; is_me marks the logged-in person's row,
 // and in_top says whether a row is in the list or is your own row from
 // further down.
@@ -13,8 +16,9 @@ export const LEADERBOARD_LIMIT = 50
 export const LEADERBOARD_TIMEOUT_MS = 15000
 
 // Loads the board. Returns:
-//   rows         the top people, best first: { rank, username, points,
-//                finds, isMe }
+//   rows         the top people, best first: { rank, username, icon,
+//                points, finds, isMe } (icon: a profile icon's name, or
+//                null for initials)
 //   ownRowBelow  your own row when you're logged in, have a find, but aren't
 //                in the top (the page shows it under the list), else null
 // Throws if the function fails (for example, it hasn't been run in Supabase
@@ -53,6 +57,7 @@ function toPerson(row) {
   return {
     rank: Number(row.rank) || 0,
     username: row.username ?? '',
+    icon: profileIconId(row.avatar_icon),
     points: Number(row.points) || 0,
     finds: Number(row.finds) || 0,
     isMe: row.is_me === true,
