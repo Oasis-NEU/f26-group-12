@@ -170,6 +170,10 @@ export async function saveNewPassword(supabase, password) {
 // makes the login fresh, which Supabase's "secure password change" setting
 // asks for. A wrong current password doesn't log anyone out. Throws an
 // error with code 'wrong_current_password' if it doesn't match.
+// Once it's changed, every other device is logged out (scope 'others'
+// keeps this one), in case someone else had the old password; the
+// emailed reset logs everyone out too. Returns { othersLoggedOut }: false
+// if that step failed, which doesn't undo the change.
 export async function changePassword(supabase, { email, currentPassword, newPassword }) {
   const { error: checkError } = await supabase.auth.signInWithPassword({ email, password: currentPassword })
   if (checkError) {
@@ -179,6 +183,12 @@ export async function changePassword(supabase, { email, currentPassword, newPass
     throw checkError
   }
   await saveNewPassword(supabase, newPassword)
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'others' })
+    return { othersLoggedOut: !error }
+  } catch {
+    return { othersLoggedOut: false }
+  }
 }
 
 // What went wrong changing a password, and which field it's about:

@@ -1,5 +1,5 @@
 import { Check, ChevronRight, UserRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { getInitials } from '../components/accountData.js'
 import Button from '../components/Button.jsx'
@@ -57,12 +57,12 @@ const CARD = 'rounded-2xl border border-border-subtle bg-bg-surface contrast-mor
 //           replacing the loading notice, like My caches and the
 //           Leaderboard. Opacity only, so reduced motion keeps it.
 //   RISE_IN the username form (after "Edit username") and "Username saved.",
-//           and the password form and "Password changed.", fade in and
-//           rise 4px (200ms); with reduced motion they only fade. Closing
-//           a form is instant, like the menus.
-//   FADE_IN in the password form, the reset link's "We sent a link…"
-//           (swapping in for the button) and error lines fade in (150ms),
-//           so the change reads. Opacity only, so reduced motion keeps it.
+//           the password form, "We sent a link…" (in its place, after the
+//           reset email) and "Password changed.", fade in and rise 4px
+//           (200ms); with reduced motion they only fade. Closing a form is
+//           instant, like the menus.
+//   FADE_IN in the password form, error lines fade in (150ms), so the
+//           change reads. Opacity only, so reduced motion keeps it.
 // Rows take the page colour on hover and the Subtle fill while pressed
 // (rather than shrinking, which would pull a full-width row off the
 // card's edges); buttons press like every Button.
@@ -206,10 +206,51 @@ function UsernameForm({ initial, unchanged, onSave, onCancel }) {
   )
 }
 
+// An error line that isn't under a field (the whole form's, or the reset
+// email's), drawn like TextField's: the red "!" and the message.
+function ErrorLine({ children }) {
+  return (
+    <div className={`flex items-start gap-2 ${FADE_IN}`}>
+      <span
+        aria-hidden="true"
+        className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-error font-display text-[12px]/[14px] font-bold text-text-on-accent"
+      >
+        !
+      </span>
+      <p className="text-small text-error">{children}</p>
+    </div>
+  )
+}
+
+// After "Email me a reset link": the form gives way to what happens next,
+// with "Done" to close it. Done takes the focus (the button that was focused
+// is gone), and the message is its description, so screen readers read it
+// out with the button.
+function ResetSent({ email, onDone }) {
+  const doneRef = useRef(null)
+  const messageId = useId()
+  useEffect(() => {
+    doneRef.current?.focus()
+  }, [])
+  return (
+    <div className={`flex w-full flex-col items-start gap-4 lg:max-w-[28rem] ${RISE_IN}`}>
+      <p id={messageId} className="text-body text-text-primary">
+        We sent a link to <strong className="wrap-anywhere">{email}</strong>. Open it to set a new password. You’ll log
+        in again with it after.
+      </p>
+      <Button ref={doneRef} variant="secondary" onClick={onDone} aria-describedby={messageId} className="max-lg:w-full">
+        Done
+      </Button>
+    </div>
+  )
+}
+
 // The password form, after "Change password": your current password, then
-// the new one, with "Save password" and "Cancel" (Esc cancels too).
-// Under the current password, a quiet "Forgot it? Email me a reset link"
-// for anyone who logs in with emailed codes and doesn't remember it.
+// the new one, with "Save password" and "Cancel" (Esc cancels too). Enter in
+// the current password moves on to the new one while that's still empty.
+// Under the current password, "Forgot it? Email me a reset link" for anyone
+// who logs in with emailed codes and doesn't remember it; once it's sent,
+// the form gives way to ResetSent.
 // onSave({ currentPassword, newPassword }) resolves once it's changed, or
 // throws the error to show.
 function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
@@ -267,13 +308,15 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
       await onEmailReset()
       setReset('sent')
     } catch (error) {
+      setTries((count) => count + 1)
       setReset(describeAuthError(error).message)
     }
   }
 
-  let announcement = saving ? 'Saving your new password.' : errors.current || errors.new || errors.form
-  if (!announcement && reset === 'sent') announcement = `We sent a reset link to ${email}.`
-  else if (!announcement && reset && reset !== 'sending') announcement = reset
+  if (reset === 'sent') return <ResetSent email={email} onDone={onCancel} />
+
+  const resetError = reset && reset !== 'sending' ? reset : ''
+  const announcement = saving ? 'Saving your new password.' : errors.current || errors.new || errors.form || resetError
 
   return (
     <form
@@ -301,27 +344,34 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
             setCurrent(event.target.value)
             setErrors(({ current: _cleared, ...rest }) => rest)
           }}
+          onKeyDown={(event) => {
+            // Enter goes on to the new password while it's still empty.
+            if (event.key === 'Enter' && current && !next) {
+              event.preventDefault()
+              nextRef.current?.focus()
+            }
+          }}
           readOnly={saving}
           error={errors.current}
-          action={<PasswordEye shown={showCurrent} onToggle={() => setShowCurrent((shown) => !shown)} />}
+          action={
+            <PasswordEye
+              label="Show current password"
+              shown={showCurrent}
+              onToggle={() => setShowCurrent((shown) => !shown)}
+            />
+          }
         />
-        {reset === 'sent' ? (
-          <p className={`text-small text-text-primary ${FADE_IN}`}>
-            We sent a link to <strong className="wrap-anywhere">{email}</strong>. Open it to set a new password.
-          </p>
-        ) : (
-          <div className="flex flex-col items-start gap-1">
-            <button
-              type="button"
-              onClick={handleEmailReset}
-              aria-disabled={reset === 'sending' || undefined}
-              className={`-mx-2 origin-left cursor-pointer rounded-lg px-2 py-1 text-small text-text-secondary underline-offset-4 hover:text-text-primary hover:underline active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[color,scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
-            >
-              {reset === 'sending' ? 'Sending…' : 'Forgot it? Email me a reset link'}
-            </button>
-            {reset && reset !== 'sending' && <p className={`text-small text-error ${FADE_IN}`}>{reset}</p>}
-          </div>
-        )}
+        {/* Like the login screen's "Forgot password?": ink and underlined,
+            with a 40px tall tap area pulled back so the line stays small. */}
+        <button
+          type="button"
+          onClick={handleEmailReset}
+          aria-disabled={reset === 'sending' || undefined}
+          className={`-my-2 w-fit origin-left cursor-pointer rounded-sm py-2.5 text-small text-text-primary underline underline-offset-4 hover:decoration-2 active:scale-97 aria-disabled:cursor-wait motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:ease-out ${FOCUS_RING}`}
+        >
+          {reset === 'sending' ? 'Sending…' : 'Forgot it? Email me a reset link'}
+        </button>
+        {resetError && <ErrorLine>{resetError}</ErrorLine>}
       </div>
       <TextField
         ref={nextRef}
@@ -336,7 +386,9 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
         }}
         readOnly={saving}
         error={errors.new}
-        action={<PasswordEye shown={showNext} onToggle={() => setShowNext((shown) => !shown)} />}
+        action={
+          <PasswordEye label="Show new password" shown={showNext} onToggle={() => setShowNext((shown) => !shown)} />
+        }
       />
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -355,9 +407,9 @@ function PasswordForm({ email, onSave, onEmailReset, onCancel }) {
             Cancel
           </button>
         </div>
-        {errors.form && <p className={`text-small text-error ${FADE_IN}`}>{errors.form}</p>}
+        {errors.form && <ErrorLine>{errors.form}</ErrorLine>}
       </div>
-      {/* Reads out "Saving…", any problem, and the reset link's news. */}
+      {/* Reads out "Saving…" and any problem. */}
       <p role="status" className="sr-only">
         {announcement && <span key={tries}>{announcement}</span>}
       </p>
@@ -430,7 +482,9 @@ function ProfilePage() {
   // The password form, and "Password changed." after a change. Only one
   // form is open at a time (each has the page's red button).
   const [changingPassword, setChangingPassword] = useState(false)
-  const [passwordChanged, setPasswordChanged] = useState(false)
+  // After a change: null, or { othersLoggedOut } (whether other devices
+  // were logged out too).
+  const [passwordChanged, setPasswordChanged] = useState(null)
   const editButtonRef = useRef(null)
   const passwordButtonRef = useRef(null)
   // Focus goes back to "Edit username" (or "Change password") after saving
@@ -457,7 +511,7 @@ function ProfilePage() {
   }
 
   function startChangingPassword() {
-    setPasswordChanged(false)
+    setPasswordChanged(null)
     setEditing(false)
     setChangingPassword(true)
   }
@@ -468,8 +522,8 @@ function ProfilePage() {
   }
 
   async function savePassword(passwords) {
-    await me.updatePassword(passwords)
-    setPasswordChanged(true)
+    const { othersLoggedOut } = await me.updatePassword(passwords)
+    setPasswordChanged({ othersLoggedOut })
     stopChangingPassword()
   }
 
@@ -646,7 +700,9 @@ function ProfilePage() {
               {passwordChanged && !changingPassword && (
                 <p className={`flex items-center gap-2 text-small text-text-primary ${RISE_IN}`}>
                   <Check aria-hidden="true" size={18} strokeWidth={2.5} className="shrink-0" />
-                  Password changed. Use it next time you log in.
+                  {passwordChanged.othersLoggedOut
+                    ? 'Password changed. Other devices will ask for the new one.'
+                    : 'Password changed. Use it next time you log in.'}
                 </p>
               )}
             </div>

@@ -85,8 +85,9 @@ export function useProfile() {
     [userId, key],
   )
 
-  // Changes your password once your current one checks out. Throws the
-  // Supabase error (describePasswordChangeError says what to show).
+  // Changes your password once your current one checks out, and logs out
+  // your other devices. Resolves { othersLoggedOut }; throws the Supabase
+  // error (describePasswordChangeError says what to show).
   const updatePassword = useCallback(
     ({ currentPassword, newPassword }) => changePassword(supabase, { email: user?.email ?? '', currentPassword, newPassword }),
     [user],
