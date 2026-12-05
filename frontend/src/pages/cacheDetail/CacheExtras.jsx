@@ -1,11 +1,16 @@
+import { Link } from 'react-router'
 import CacheCard from '../../components/CacheCard.jsx'
+import { FOCUS_RING } from '../../components/focusRing.js'
 import { cachePhotoUrl } from '../../lib/cachePhoto.js'
 import { hiddenByParts } from '../../lib/cacheExtras.js'
 import { placeName } from '../../lib/cacheSearch.js'
+import { personPath } from '../../lib/person.js'
 
 // The two extras under a cache's description (data from useCacheExtras):
 //   HiddenBy      "Hidden by husky_hunter on Nov 30." in Small, the name in
-//                 ink, so you know a real student put it there.
+//                 bold ink, so you know a real student put it there. The
+//                 name is an underlined link to their profile, to see what
+//                 else they've hidden.
 //   NearbyCaches  "Nearby caches": up to 3 cards, nearest first, each with
 //                 how far it is from this one ("350 m · 4 min walk"), so
 //                 one find leads to the next. Only once they've loaded, and
@@ -21,7 +26,14 @@ export function HiddenBy({ name, placedAt }) {
   return (
     <p className={`text-small text-text-secondary ${FADE_IN}`}>
       {parts.before}
-      {parts.name && <strong className="wrap-anywhere font-bold text-text-primary">{parts.name}</strong>}
+      {parts.name && (
+        <Link
+          to={personPath(parts.name)}
+          className={`-my-1 wrap-anywhere rounded-sm py-1 font-bold text-text-primary underline underline-offset-4 hover:decoration-2 ${FOCUS_RING}`}
+        >
+          {parts.name}
+        </Link>
+      )}
       {parts.after}
     </p>
   )

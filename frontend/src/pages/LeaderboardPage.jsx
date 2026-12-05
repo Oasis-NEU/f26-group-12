@@ -8,6 +8,7 @@ import { FOCUS_RING } from '../components/focusRing.js'
 import { useLoginDialog } from '../components/login/loginDialogContext.js'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { findsLabel, podiumSlots, pointsUnit, yourRankLine } from '../lib/leaderboard.js'
+import { personPath } from '../lib/person.js'
 import { useLeaderboard } from '../lib/useLeaderboard.js'
 
 // The leaderboard: /leaderboard
@@ -30,6 +31,14 @@ const MY_ROW_ID = 'my-leaderboard-row'
 // 28px tap area (the -my-1 py-1) that doesn't change the line's height.
 const TEXT_LINK = `-my-1 cursor-pointer rounded-sm py-1 font-bold text-text-primary underline underline-offset-4 hover:decoration-2 ${FOCUS_RING}`
 const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
+// A name that opens the person's profile. Its invisible ::after layer
+// stretches over the whole row (or podium place), so tapping anywhere on
+// it opens the profile, while screen readers hear just the name as the
+// link. The row shows hover, press and keyboard focus for it (has-[...]):
+// focus as an outline 2px outside, so it never replaces your row's ink edge.
+const PERSON_LINK = "focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
+const PERSON_ROW =
+  'relative has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus'
 
 // Motion: the board arrives a moment after the page (it's loaded from the
 // database), so it fades in once, all together (200ms, the shared ease-out),
@@ -41,8 +50,9 @@ const CARD_BORDER = 'border-border-subtle contrast-more:border-border-input'
 const ARRIVE = 'transition-opacity duration-200 ease-out starting:opacity-0'
 
 // One person on the board: rank, their circle (profile icon or initials;
-// desktop), name and finds,
-// points. Your own row gets the selected-card look (a 2px ink edge, drawn as
+// desktop), name and finds, points. The whole row opens their profile
+// (the name is the link; PERSON_LINK): Subtle on hover, as the cache cards,
+// and 99% while pressed. Your own row gets the selected-card look (a 2px ink edge, drawn as
 // a 1px border plus a 1px inset ring so it doesn't grow) on the Subtle fill,
 // "(you)" after your name, so it never rests on colour alone. It also gets
 // an id and tabIndex={-1}, so "Show
@@ -56,8 +66,10 @@ function LeaderboardRow({ person }) {
     <li
       id={you ? MY_ROW_ID : undefined}
       tabIndex={you ? -1 : undefined}
-      className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
-        you ? 'border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong' : `bg-bg-surface ${CARD_BORDER}`
+      className={`${PERSON_ROW} flex items-center gap-3 rounded-lg border px-4 py-3 has-[a:active]:scale-99 motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:ease-out ${
+        you
+          ? 'border-border-strong bg-bg-subtle ring-1 ring-inset ring-border-strong'
+          : `bg-bg-surface has-[a:hover]:bg-bg-subtle ${CARD_BORDER}`
       }`}
     >
       {/* min-w-8 fits 3-digit ranks (yours, under "Your place"), and
@@ -78,9 +90,9 @@ function LeaderboardRow({ person }) {
         {/* A long name is cut short with "…", but "(you)" always shows.
             title shows the whole name on hover; screen readers read it all. */}
         <p className="flex min-w-0 gap-1 text-body-strong">
-          <span className="truncate" title={person.username}>
+          <Link to={personPath(person.username)} className={`truncate ${PERSON_LINK}`} title={person.username}>
             {person.username}
-          </span>
+          </Link>
           {you && <span className="shrink-0">(you)</span>}
         </p>
         <p className="text-small text-text-secondary">{findsLabel(person.finds)}</p>
@@ -153,7 +165,7 @@ function PodiumPlace({ place, person }) {
     <li
       id={you ? MY_ROW_ID : undefined}
       tabIndex={you ? -1 : undefined}
-      className={`flex min-w-0 flex-col items-center gap-2 rounded-t-lg ${PODIUM_ORDER[place]}`}
+      className={`${PERSON_ROW} group/place flex min-w-0 flex-col items-center gap-2 rounded-t-lg has-[a:active]:scale-98 motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:ease-out ${PODIUM_ORDER[place]}`}
     >
       <ProfileAvatar
         username={person.username}
@@ -168,9 +180,13 @@ function PodiumPlace({ place, person }) {
       <div className="flex w-full min-w-0 flex-col items-center text-center">
         <p className="flex w-full min-w-0 justify-center gap-1 text-label lg:text-body-strong">
           <span className="sr-only">{`Place ${person.rank}: `}</span>
-          <span className="truncate" title={person.username}>
+          <Link
+            to={personPath(person.username)}
+            className={`truncate group-hover/place:underline group-hover/place:underline-offset-4 ${PERSON_LINK}`}
+            title={person.username}
+          >
             {person.username}
-          </span>
+          </Link>
           {you && <span className="shrink-0">(you)</span>}
         </p>
         <p className="text-small text-text-secondary tabular-nums">

@@ -13,3 +13,8 @@ export function isLogFindPath(pathname) {
 export function isCachePlacePath(pathname) {
   return /^\/caches\/[^/]+\/place$/.test(pathname)
 }
+
+// Someone's public profile: /people/:username.
+export function isPersonPath(pathname) {
+  return /^\/people\/[^/]+$/.test(pathname)
+}
