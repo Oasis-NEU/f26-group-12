@@ -223,7 +223,7 @@ function ErrorLine({ children }) {
 }
 
 // After "Email me a reset link": the form gives way to what happens next,
-// with "Done" to close it. Done takes the focus (the button that was focused
+// with "Done" to close it (Esc too). Done takes the focus (the button that was focused
 // is gone), and the message is its description, so screen readers read it
 // out with the button.
 function ResetSent({ email, onDone }) {
@@ -233,7 +233,16 @@ function ResetSent({ email, onDone }) {
     doneRef.current?.focus()
   }, [])
   return (
-    <div className={`flex w-full flex-col items-start gap-4 lg:max-w-[28rem] ${RISE_IN}`}>
+    <div
+      // Esc closes it too, like the form it replaced.
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onDone()
+        }
+      }}
+      className={`flex w-full flex-col items-start gap-4 lg:max-w-[28rem] ${RISE_IN}`}
+    >
       <p id={messageId} className="text-body text-text-primary">
         We sent a link to <strong className="wrap-anywhere">{email}</strong>. Open it to set a new password. You’ll log
         in again with it after.
