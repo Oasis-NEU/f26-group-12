@@ -164,6 +164,33 @@ export async function saveNewPassword(supabase, password) {
   if (error) throw error
 }
 
+// Changing your password from the Profile page, while logged in. The
+// current password is checked first (by logging in with it again), so
+// someone holding an unlocked phone can't change it. Logging in again also
+// makes the login fresh, which Supabase's "secure password change" setting
+// asks for. A wrong current password doesn't log anyone out. Throws an
+// error with code 'wrong_current_password' if it doesn't match.
+export async function changePassword(supabase, { email, currentPassword, newPassword }) {
+  const { error: checkError } = await supabase.auth.signInWithPassword({ email, password: currentPassword })
+  if (checkError) {
+    if (checkError.code === 'invalid_credentials') {
+      throw Object.assign(new Error('Wrong current password.'), { code: 'wrong_current_password' })
+    }
+    throw checkError
+  }
+  await saveNewPassword(supabase, newPassword)
+}
+
+// What went wrong changing a password, and which field it's about:
+// 'current', 'new', or null for the whole form.
+export function describePasswordChangeError(error) {
+  if (error?.code === 'wrong_current_password') {
+    return { field: 'current', message: 'That isn’t your current password.' }
+  }
+  const { field, message } = describeAuthError(error)
+  return { field: field === 'password' ? 'new' : null, message }
+}
+
 export async function logOut(supabase) {
   const { error } = await supabase.auth.signOut()
   if (error) throw error

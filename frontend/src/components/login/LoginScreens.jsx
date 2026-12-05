@@ -174,7 +174,7 @@ function Heading({ children }) {
 // The eye inside a password field that shows or hides the password. It's
 // a toggle: its name stays "Show password" and aria-pressed says whether
 // it's on; the icon changes (eye, then eye crossed out) for everyone else.
-function PasswordEye({ shown, onToggle }) {
+export function PasswordEye({ shown, onToggle }) {
   return (
     <button
       type="button"
