@@ -1,3 +1,8 @@
+-- DON'T RUN THIS ON THE LIVE DATABASE ANY MORE: the test caches were
+-- removed there on purpose (supabase/changes/2026-12-05_remove-test-caches.sql)
+-- now that real caches are on the map. It's kept for a fresh local or
+-- practice database.
+--
 -- Fake test caches around Northeastern's campus, so the frontend has data
 -- to show while we build. TEST DATA ONLY: these aren't real hidden caches,
 -- and the coordinates are approximate.
