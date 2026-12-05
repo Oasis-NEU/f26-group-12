@@ -1,9 +1,8 @@
 -- Hide a cache in two steps: "Get your slip" at home, then "Place it" at
 -- the spot.
 --
--- NOT APPLIED YET. Run it once in the Supabase SQL Editor before merging
--- feature/split-hide-cache (the site asks for placed_at and calls the two
--- new functions).
+-- ALREADY APPLIED to the live database by 2026-12-03, before
+-- feature/split-hide-cache merged (PR #31). Don't run it again.
 --
 -- Why: hiders fill in the details and print the slip at home (where the
 -- printer is), then drop the pin standing at the spot. Until it's placed,

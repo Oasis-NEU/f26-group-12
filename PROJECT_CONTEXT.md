@@ -396,7 +396,7 @@ Profiles: `supabase/changes/2026-12-03_profiles-grants.sql` is applied (2026-12-
 
 My caches: `supabase/changes/2026-12-03_my-caches-remove-from-list.sql` is applied (2026-12-03): `caches.archived`, its trigger and the owners' UPDATE on it.
 
-Split Hide a cache: `supabase/changes/2026-12-03_split-hide-cache.sql` is **not applied yet**. Run it before testing `feature/split-hide-cache` for real or merging it: the site asks for `caches.placed_at` and calls `start_cache` and `place_cache`.
+Split Hide a cache: `supabase/changes/2026-12-03_split-hide-cache.sql` is applied (by 2026-12-03, before PR #31 merged): `caches.placed_at`, `start_cache` and `place_cache`.
 
 Cache photos: both `supabase/changes/2026-12-03_cache-photos.sql` and `2026-12-03_cache-photos-no-check.sql` are applied (2026-12-03).
 
